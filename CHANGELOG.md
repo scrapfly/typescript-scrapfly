@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (2026-11-30)
 
 ### Breaking changes (TypeScript only)
 
@@ -11,6 +11,22 @@
   `worker_interupted` is the misspelled value of crawls stored before its correction. Nothing changes at runtime.
   To do: compare with `max_duration_reached` where you compared with `max_duration`. A `switch` over the type that is
   exhaustive, and a `Record<CrawlerStopReason, ...>`, need the new members.
+
+### Added
+
+- `BrowserConfig`'s `share_cdp` joins an existing named browser on a new tab.
+- `BrowserConfig`'s `network_policy` allows or blocks domains (with their subdomains) and IP addresses for the
+  session. An allow list blocks every host it does not match. Its type, `NetworkPolicy`, is exported.
+
+### Changed
+
+- The errors `extract()` throws (`ExtractionApiError`, `BadApiKeyError`, `ApiHttpClientError`) carry `args` with
+  `http_status_code`, `code` and `api_response`.
+
+### Fixed
+
+- A large `js`, `js_scenario` or ephemeral extraction template no longer throws `RangeError: Maximum call stack size
+  exceeded` while it is encoded.
 
 ## 1.0.0 (2026-11-15)
 
