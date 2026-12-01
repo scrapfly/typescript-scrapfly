@@ -1,3 +1,4 @@
+import { parseMultipartRelated } from '../../src/client.ts';
 import { CrawlerConfig } from '../../src/crawlerconfig.ts';
 import * as errors from '../../src/errors.ts';
 import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
@@ -83,6 +84,31 @@ Deno.test('CrawlerConfig: all common fields round-trip through toApiParams', () 
   assertEquals(params.country, 'us');
   assertEquals(params.webhook_name, 'my-webhook');
   assertEquals(params.webhook_events, ['crawler_finished', 'crawler_url_failed']);
+});
+
+Deno.test('CrawlerConfig: accepts axtree content_formats', () => {
+  const config = new CrawlerConfig({
+    url: 'https://web-scraping.dev/products',
+    content_formats: ['axtree'],
+  });
+  assertEquals(config.toApiParams().content_formats, ['axtree']);
+});
+
+Deno.test('parseMultipartRelated: distinguishes axtree from text via X-Scrapfly-Content-Format', () => {
+  const body =
+    '--b1\r\nContent-Type: text/plain\r\nContent-Location: https://web-scraping.dev/products\r\nX-Scrapfly-Content-Format: axtree\r\n\r\nh1: Products\r\n' +
+    '--b1\r\nContent-Type: text/plain\r\nContent-Location: https://web-scraping.dev/products\r\nX-Scrapfly-Content-Format: text\r\n\r\nProducts\r\n' +
+    '--b1--\r\n';
+  const parsed = parseMultipartRelated(body, 'multipart/related; boundary=b1', ['axtree', 'text']);
+  assertEquals(parsed['https://web-scraping.dev/products'], {
+    axtree: 'h1: Products',
+    text: 'Products',
+  });
+
+  const fallbackBody =
+    '--b1\r\nContent-Type: text/plain\r\nContent-Location: https://web-scraping.dev/products\r\n\r\nh1: Products\r\n--b1--\r\n';
+  const fallback = parseMultipartRelated(fallbackBody, 'multipart/related; boundary=b1', ['axtree']);
+  assertEquals(fallback['https://web-scraping.dev/products'], { axtree: 'h1: Products' });
 });
 
 Deno.test('CrawlerConfig: exclude_paths and include_only_paths are mutually exclusive', () => {

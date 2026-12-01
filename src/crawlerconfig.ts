@@ -7,6 +7,7 @@ import type { Rec } from './types.ts';
  * - `html` — original HTML
  * - `clean_html` — sanitized/cleaned HTML
  * - `markdown` — LLM-ready markdown
+ * - `axtree` — compact accessibility tree outline
  * - `text` — plain-text extraction
  * - `json` — parse as JSON (for API responses)
  * - `extracted_data` — structured data from extraction rules
@@ -16,6 +17,7 @@ export type CrawlerContentFormat =
   | 'html'
   | 'clean_html'
   | 'markdown'
+  | 'axtree'
   | 'text'
   | 'json'
   | 'extracted_data'
@@ -25,6 +27,7 @@ const VALID_CONTENT_FORMATS: ReadonlySet<string> = new Set([
   'html',
   'clean_html',
   'markdown',
+  'axtree',
   'text',
   'json',
   'extracted_data',

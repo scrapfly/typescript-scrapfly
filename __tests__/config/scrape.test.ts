@@ -249,6 +249,19 @@ Deno.test('url param generation: format options converted to format extension', 
     });
 });
 
+Deno.test('url param generation: axtree format with format_options', () => {
+    const config = new ScrapeConfig({
+        url: 'https://web-scraping.dev/products',
+        format: Format.AXTREE,
+        format_options: [FormatOption.NO_LINKS, FormatOption.ONLY_CONTENT],
+    });
+    assertEquals(config.toApiParams({ key: '1234' }), {
+        key: '1234',
+        url: 'https://web-scraping.dev/products',
+        format: 'axtree:no_links,only_content',
+    });
+});
+
 
 
 Deno.test('url param generation: asp enables', () => {

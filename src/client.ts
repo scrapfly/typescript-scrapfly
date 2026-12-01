@@ -2881,7 +2881,7 @@ export class ScrapflyClient {
 // using the `formats` argument as the inferred-format fallback when the part has
 // no `Content-Type`.
 
-function parseMultipartRelated(
+export function parseMultipartRelated(
   body: string,
   contentType: string,
   formats: string[],
@@ -2919,16 +2919,25 @@ function parseMultipartRelated(
 
     // Parse headers
     let url: string | undefined;
-    let format: string | undefined;
+    let explicitFormat: string | undefined;
+    let partContentType: string | undefined;
     for (const line of headersRaw.split(/\r?\n/)) {
       const colon = line.indexOf(':');
       if (colon === -1) continue;
       const name = line.slice(0, colon).trim().toLowerCase();
       const value = line.slice(colon + 1).trim();
       if (name === 'content-location') url = value;
-      else if (name === 'content-type') format = inferFormatFromContentType(value);
+      else if (name === 'x-scrapfly-content-format') explicitFormat = value.toLowerCase();
+      else if (name === 'content-type') partContentType = value;
     }
     if (!url) continue;
+    let format = explicitFormat;
+    if (!format && partContentType) {
+      format = inferFormatFromContentType(partContentType);
+      if (format === 'text' && formats.length === 1 && formats[0].toLowerCase() === 'axtree') {
+        format = 'axtree';
+      }
+    }
     if (!format) {
       // Fall back to the first requested format if the part has no content-type
       format = formats[0];

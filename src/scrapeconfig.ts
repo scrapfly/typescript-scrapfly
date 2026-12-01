@@ -28,6 +28,8 @@ export enum Format {
   TEXT = 'text',
   /** Markdown rendering of the page. */
   MARKDOWN = 'markdown',
+  /** Compact accessibility tree outline of the page. */
+  AXTREE = 'axtree',
   /** Readability-cleaned HTML. */
   CLEAN_HTML = 'clean_html',
   /** Raw HTML as returned by the target. */
@@ -78,7 +80,7 @@ export type ScrapeConfigOptions = {
   proxy_pool?: string;
   session?: string;
   tags?: string[];
-  format?: 'json' | 'text' | 'markdown' | 'clean_html' | 'raw' | Format;
+  format?: 'json' | 'text' | 'markdown' | 'axtree' | 'clean_html' | 'raw' | Format;
   format_options?: ('no_links' | 'no_images' | 'only_content' | FormatOption)[];
   extraction_template?: string; // saved template name
   extraction_ephemeral_template?: object; // ephemeraly declared json template
@@ -206,7 +208,7 @@ export class ScrapeConfig<O extends ScrapeConfigOptions = ScrapeConfigOptions> {
   proxy_pool?: string;
   session?: string;
   tags: Set<string> = new Set<string>();
-  format?: 'json' | 'text' | 'markdown' | 'clean_html' | 'raw' | Format;
+  format?: 'json' | 'text' | 'markdown' | 'axtree' | 'clean_html' | 'raw' | Format;
   format_options?: ('no_links' | 'no_images' | 'only_content' | FormatOption)[];
   extraction_template?: string; // saved template name
   extraction_ephemeral_template?: object; // ephemeraly declared json template
