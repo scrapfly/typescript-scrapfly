@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0 (2026-12-04)
+
+### Added
+
+- The `axtree` format, a compact outline of the page's accessibility tree: `Format.AXTREE` (or `'axtree'`) as a
+  scrape's `format`, with its options (`axtree:no_links,only_content`), and `'axtree'` in `CrawlerContentFormat`, for a
+  crawler's `content_formats` and the reads of its contents.
+
+### Fixed
+
+- A crawl's multipart contents are keyed by the format the API names for each part (`X-Scrapfly-Content-Format`), so
+  two formats of one MIME type (`text` and `axtree`) no longer overwrite each other. A lone `text/plain` part is
+  `axtree` when `axtree` is the only format asked.
+
 ## 2.0.0 (2026-11-30)
 
 ### Breaking changes (TypeScript only)
