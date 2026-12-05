@@ -119,6 +119,25 @@ Deno.test('screenshot: enqueued for a webhook returns its job and no image', asy
     assertEquals(result.metadata, { extension_name: '', upstream_status_code: 0, upstream_url: '' });
 });
 
+Deno.test('screenshot: saving writes the image into its directory, made when missing', async () => {
+    const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const client = new ScrapflyClient({ key: '__API_KEY__' });
+    const fetchStub = stub(client, 'fetch', async (): Promise<Response> => {
+        return new Response(image, { status: 200, headers: { 'content-type': 'image/png', 'x-scrapfly-upstream-http-code': '200' } });
+    });
+    const dir = await Deno.makeTempDir();
+    try {
+        const result = await client.screenshot(new ScreenshotConfig({ url: 'https://web-scraping.dev/product/1' }));
+
+        await client.saveScreenshot(result, 'shot', `${dir}/shots/today`);
+
+        assertEquals(await Deno.readFile(`${dir}/shots/today/shot.png`), image);
+    } finally {
+        fetchStub.restore();
+        await Deno.remove(dir, { recursive: true });
+    }
+});
+
 Deno.test('screenshot: saving one enqueued for a webhook is refused', async () => {
     const { client, answer } = webhookScreenshot(201, 'application/json', ENQUEUED);
     const result = await answer;

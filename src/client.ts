@@ -881,7 +881,6 @@ export class ScrapflyClient {
 
     const content = new Uint8Array(result.image);
 
-    // Use Deno's write file method
     await writeFile(file_path, content);
   }
 

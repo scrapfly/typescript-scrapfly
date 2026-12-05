@@ -10,6 +10,11 @@
 - The tests run on every push on Node.js, Deno and Bun, each at its oldest supported and its newest release, with the
   lowest and the newest version of every dependency.
 
+### Fixed
+
+- From the JSR package on Node.js and Bun, `saveScreenshot` makes its directory and writes the image,
+  `CrawlerArtifact.save` writes its file, and `cloudBrowserExtensionUpload` reads its file.
+
 ## 2.1.0 (2026-12-04)
 
 ### Added

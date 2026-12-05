@@ -27,8 +27,9 @@ await build({
   entryPoints: ['./src/main.ts'],
   outDir,
   importMap: 'deno.json',
+  // The test package shims Deno in its test files only; the published package shims it in the library too.
   shims: {
-    deno: true,
+    deno: testing ? 'dev' : true,
   },
   test: testing,
   // Every test but the docs check, which reads the repository's README, examples and source.
