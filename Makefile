@@ -1,7 +1,7 @@
 # Scrapfly TypeScript SDK — release/dev Makefile.
 # Target names mirror the Python and Rust SDK Makefiles for muscle-memory parity.
 # Source of truth for the version is deno.json; build.ts copies it into npm/package.json.
-# Publishes to npm (via dnt output in ./npm) and JSR (via publish-jsr.sh).
+# Publishes to npm (via dnt output in ./npm) and JSR (deno publish, the files deno.json's publish.include names).
 
 VERSION ?=
 NEXT_VERSION ?=
@@ -47,7 +47,7 @@ publish-npm:
 	cd npm && npm publish --access public
 
 publish-jsr:
-	./publish-jsr.sh
+	deno publish
 
 release:
 	@if [ -z "$(VERSION)" ]; then echo "Usage: make release VERSION=x.y.z [NEXT_VERSION=x.y.(z+1)]"; exit 2; fi

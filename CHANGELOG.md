@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The npm package and the JSR package accept a range of each dependency, from the version they pinned:
+  `cheerio` `^1.0.0-rc.12`, `@msgpack/msgpack` `^3.0.0` and `@std/path` `^1.0.1`. The npm package declares Node.js 22
+  or newer (`engines`) and carries this changelog.
+- The tests run on every push on Node.js, Deno and Bun, each at its oldest supported and its newest release, with the
+  lowest and the newest version of every dependency.
+
 ## 2.1.0 (2026-12-04)
 
 ### Added

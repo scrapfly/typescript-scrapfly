@@ -1,1 +1,1 @@
-{ "compilerOptions": { "strict": false, "strictNullChecks": false, "lib": ["deno.ns", "dom"] } }
+{ "compilerOptions": { "strict": false, "strictNullChecks": false, "lib": ["deno.ns", "dom"] }, "importMap": "../../deno.json" }

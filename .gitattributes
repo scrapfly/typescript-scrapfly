@@ -1,5 +1,5 @@
 # Left out of the archives GitHub builds of a commit or a tag: they hold the source, the build files, the README, the
-# license and the changelog. npm and JSR publish the trees build.ts and stage-jsr.sh build.
+# license and the changelog. npm publishes the tree build.ts builds, JSR the files deno.json's publish.include names.
 /.editorconfig export-ignore
 /.gitattributes export-ignore
 /.github export-ignore

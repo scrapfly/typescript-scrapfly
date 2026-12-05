@@ -270,7 +270,7 @@ export async function createServer(
         data = JSON.parse(body.toString('utf8'));
       } else if (contentType.startsWith('application/msgpack')) {
         // application/msgpack is an offered webhook content type.
-        const { decode } = await import('npm:@msgpack/msgpack@3.0.0');
+        const { decode } = await import('@msgpack/msgpack');
         data = decode(body);
       }
     } catch (e) {

@@ -123,10 +123,19 @@ Deno.test('fetchRetry: fails due to timeout', async () => {
   );
 }); */
 Deno.test('fetchRetry: a transport error does not print the key', async () => {
-  const error = await assertRejects(
-    () => fetchRetry({ url: 'http://127.0.0.1:1/account?key=scp-live-0123456789abcdef&url=x' }, 1),
-    TypeError,
-  );
+  // The stub fails as Deno's fetch does, with the URL in the message and in a stack already formatted.
+  const url = 'https://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
+  const transportError = new TypeError(`error sending request for url (${url})`);
+  transportError.stack = `TypeError: ${transportError.message}\n    at fetch`;
+  const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(transportError));
+
+  let error: Error;
+  try {
+    error = await assertRejects(() => fetchRetry({ url }, 1), TypeError);
+  } finally {
+    fetchStub.restore();
+  }
+
   assertEquals(error.message.includes('0123456789abcdef'), false, error.message);
   assertEquals(error.message.includes('key=REDACTED&url=x'), true, error.message);
   assertEquals((error.stack ?? '').includes('0123456789abcdef'), false);

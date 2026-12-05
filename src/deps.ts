@@ -1,4 +1,4 @@
-import * as cheerio from 'npm:cheerio@1.0.0-rc.12';
-import * as path from 'jsr:@std/path@1.0.1';
+import * as cheerio from 'cheerio';
+import * as path from '@std/path';
 
 export { cheerio, path };

@@ -3,7 +3,7 @@ import { ScrapeConfig } from '../../src/scrapeconfig.ts';
 import type { RequestOptions } from '../../src/utils.ts';
 import { ScrapeResult } from '../../src/result.ts';
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { stub } from "https://deno.land/std/testing/mock.ts";
+import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
 
 Deno.test('scrapeBatch: each config carries its method and body', async () => {
     const client = new ScrapflyClient({ key: '__API_KEY__' });

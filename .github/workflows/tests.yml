@@ -1,0 +1,101 @@
+name: Tests
+
+# Offline: the live API tests skip without SCRAPFLY_API_KEY.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# Each runtime at the oldest release the README names and at its newest, with the lowest and the newest dependency
+# versions deno.json and the npm package allow. Node and Bun test the npm package `build.ts node|bun` builds.
+jobs:
+  deno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        deno: ['1.46.3', 'latest']
+        dependencies: ['lowest', 'highest']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: ${{ matrix.deno }}
+      - if: matrix.dependencies == 'lowest'
+        run: deno task pin-lowest
+      - run: deno task test
+
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', 'current']
+        dependencies: ['lowest', 'highest']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Deno builds the package as publish.yaml does; the Node of the matrix installs it and runs its tests.
+      - uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: v1.x
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - if: matrix.dependencies == 'lowest'
+        run: deno task pin-lowest
+      - run: deno task test-node ${{ matrix.dependencies }}
+
+  bun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        bun: ['1.1.0', 'latest']
+        dependencies: ['lowest', 'highest']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Deno builds the package as publish.yaml does; the Bun of the matrix installs it and runs its tests.
+      - uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: v1.x
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: ${{ matrix.bun }}
+      - if: matrix.dependencies == 'lowest'
+        run: deno task pin-lowest
+      - run: deno task test-bun ${{ matrix.dependencies }}
+
+  # What JSR and npm would publish, listed by their dry runs with publish.yaml's versions: the library and its documents.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: v1.x
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+      - run: deno task build-npm
+      - run: deno task check-package

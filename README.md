@@ -17,6 +17,9 @@ The SDK is distributed through:
 - [npmjs.com/package/scrapfly-sdk](https://www.npmjs.com/package/scrapfly-sdk)
 - [jsr.io/@scrapfly/scrapfly-sdk](https://jsr.io/@scrapfly/scrapfly-sdk)
 
+It runs on Node.js 22 or newer, Deno 1.46 or newer and Bun 1.1 or newer. Each push runs its tests on the oldest and the
+newest release of each runtime, with the lowest and the newest version of every dependency the package allows.
+
 ## Quick Intro
 
 1. Register a [Scrapfly account for free](https://scrapfly.io/register)
@@ -160,14 +163,21 @@ This is a Deno Typescript project that builds to NPM through [DNT](https://githu
 ```bash
 # make modifications and run tests
 $ deno task test
+# run them on Node or Bun: the npm package built with its tests in ./npm-test, installed and tested by that runtime
+$ deno task test-node
+$ deno task test-bun
+# the same with the lowest version of every dependency (pin-lowest rewrites deno.json's imports in place)
+$ deno task pin-lowest && deno task test-node lowest
 # format
 $ deno fmt
 # lint
 $ deno lint
-# publish JSR:
-$ deno publish
 # build NPM package:
 $ deno task build-npm
+# list what JSR and npm would publish; fails on anything but the library, README, LICENSE and CHANGELOG
+$ deno task check-package
+# publish JSR (the files deno.json's publish.include names):
+$ deno publish
 # publish NPM:
 $ cd npm && npm publish
 ```

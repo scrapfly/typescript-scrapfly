@@ -207,9 +207,9 @@ function splitByCRLF(buf: Uint8Array): Uint8Array[] {
   return out;
 }
 
-// msgpack decoder. The module is npm:@msgpack/msgpack — dnt rewrites
-// this to a regular npm import in the published package.
-import { decode as msgpackDecode } from 'npm:@msgpack/msgpack@3.0.0';
+// msgpack decoder. deno.json maps @msgpack/msgpack to its npm package, which
+// the npm build lists as a dependency.
+import { decode as msgpackDecode } from '@msgpack/msgpack';
 
 /**
  * Decode a part body according to its content-type header. Supports

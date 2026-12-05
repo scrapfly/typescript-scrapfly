@@ -5,7 +5,7 @@ import type { ScrapeResult } from '../../src/result.ts';
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { resultFactory, responseFactory } from '../utils.ts';
 import type { RequestOptions } from '../../src/utils.ts';
-import { stub } from "https://deno.land/std/testing/mock.ts";
+import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
 
 const KEY = '__API_KEY__';
 

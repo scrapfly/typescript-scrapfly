@@ -11,7 +11,10 @@
     "test": "deno test --allow-net --allow-env --allow-read --allow-write __tests__ && deno task check-types-nonstrict",
     "check-types-nonstrict": "deno check --config __tests__/types/nonstrict.json __tests__/types/nonstrict.ts",
     "build-npm": "deno run -A build.ts",
-    "build-jsr": "deno publish --dry-run --allow-dirty",
+    "test-node": "deno run -A build.ts node",
+    "test-bun": "deno run -A build.ts bun",
+    "pin-lowest": "deno run --allow-read --allow-write scripts/pin-lowest.ts deno.json",
+    "check-package": "deno run --allow-read --allow-run scripts/check-package.ts",
     "fmt": "deno fmt"
   },
   "fmt": {
@@ -27,10 +30,15 @@
       "exclude": ["no-explicit-any"]
     }
   },
+  "publish": {
+    "include": ["src/**/*.ts", "deno.json", "README.md", "LICENSE", "CHANGELOG.md"]
+  },
   "imports": {
     "@deno/dnt": "jsr:@deno/dnt@^0.41.2",
+    "@msgpack/msgpack": "npm:@msgpack/msgpack@^3.0.0",
     "@scrapfly/scrapfly-sdk": "jsr:@scrapfly/scrapfly-sdk@^0.6.2",
-    "npm:@msgpack/msgpack@3.0.0": "npm:@msgpack/msgpack@3.0.0"
+    "@std/path": "jsr:@std/path@^1.0.1",
+    "cheerio": "npm:cheerio@^1.0.0-rc.12"
   },
   "nodeModulesDir": true
 }

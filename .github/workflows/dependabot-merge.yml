@@ -2,7 +2,7 @@ name: Dependabot merge
 
 on:
   workflow_run:
-    workflows: ["Run tests"]
+    workflows: ["Tests"]
     types: [completed]
 
 permissions:

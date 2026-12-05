@@ -2,7 +2,7 @@ import * as errors from '../../src/errors.ts';
 import { ScrapflyClient } from '../../src/client.ts';
 import { ScreenshotConfig } from '../../src/screenshotconfig.ts';
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { stub } from "https://deno.land/std/testing/mock.ts";
+import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
 import type { RequestOptions } from '../../src/utils.ts';
 import { mockedStream, responseFactory } from '../utils.ts';
 import { ScreenshotResult } from '../../src/result.ts';

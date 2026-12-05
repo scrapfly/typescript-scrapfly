@@ -18,32 +18,32 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Deno
         uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: v1.x
 
+      - name: Setup Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+
       # Produces ./npm (dnt-generated Node package).
       - name: Build npm package
         run: deno task build-npm
 
-      # Produces ./build (staged JSR payload: src + deno.json, no tests).
-      - name: Stage JSR package
-        run: ./stage-jsr.sh
+      # The library, its README, LICENSE and CHANGELOG, as the tests' package job checks on every push.
+      - name: Check what JSR and npm receive
+        run: deno task check-package
 
       - name: Upload npm artifact
         uses: actions/upload-artifact@v7.0.2
         with:
           name: npm-package
           path: npm/
-          retention-days: 1
-
-      - name: Upload jsr artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: jsr-package
-          path: build/
           retention-days: 1
 
   npm:
@@ -83,19 +83,18 @@ jobs:
     needs: build
 
     steps:
+      - name: Clone repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Install Deno
         uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: v1.x
 
-      - name: Download jsr artifact
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: jsr-package
-          path: build
-
-      # OIDC authenticates via the workflow-level id-token: write. Once the
-      # JSR package is linked to this repo, no token secret is required.
+      # deno.json's publish.include names what JSR receives. OIDC authenticates
+      # via the workflow-level id-token: write. Once the JSR package is linked
+      # to this repo, no token secret is required.
       - name: Publish
-        run: deno publish --allow-dirty
-        working-directory: ./build
+        run: deno publish
