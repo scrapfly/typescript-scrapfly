@@ -12,6 +12,8 @@
 
 ### Changed
 
+- `cloudBrowserSessionStop(sessionId)` is sent once: a 5xx or a network error is thrown at once, not retried, since a
+  stop that went through answers 404 when it is sent again.
 - The npm package and the JSR package accept a range of each dependency, from the version they pinned:
   `cheerio` `^1.0.0-rc.12`, `@msgpack/msgpack` `^3.0.0` and `@std/path` `^1.0.1`. The npm package declares Node.js 22
   or newer (`engines`) and carries this changelog.

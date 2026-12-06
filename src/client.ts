@@ -1924,7 +1924,7 @@ export class ScrapflyClient {
   }
 
   /**
-   * Stop a Cloud Browser session.
+   * Stop a Cloud Browser session. It is sent once: a stop that went through answers 404 when it is sent again.
    */
   async cloudBrowserSessionStop(sessionId: string): Promise<void> {
     const url = new URL(this.cloudBrowserApiHost + '/session/' + sessionId + '/stop');
@@ -1934,7 +1934,7 @@ export class ScrapflyClient {
       url: url.toString(),
       method: 'POST',
       headers: { 'user-agent': this.ua },
-    });
+    }, 1);
 
     if (!response.ok) {
       throw new Error(`Session stop failed: ${response.status} ${await response.text()}`);

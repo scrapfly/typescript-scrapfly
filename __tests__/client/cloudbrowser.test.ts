@@ -134,3 +134,35 @@ for (const row of CALLS) {
     }
   });
 }
+
+// The stops: one that went through answers 404 when it is sent again, so a failed one is never replayed.
+const SENT_ONCE: { name: string; failure: string; call: (client: ScrapflyClient) => Promise<unknown> }[] = [
+  { name: 'cloudBrowserRunStop', failure: 'Run stop failed', call: (client) => client.cloudBrowserRunStop('run-1') },
+  {
+    name: 'cloudBrowserSessionStop',
+    failure: 'Session stop failed',
+    call: (client) => client.cloudBrowserSessionStop('session-1'),
+  },
+];
+
+for (const row of SENT_ONCE) {
+  Deno.test(`${row.name}: a 503 answer is not retried and is thrown with its body`, async () => {
+    const client = new ScrapflyClient({ key: KEY });
+    const body = { error: 'unavailable' };
+    let sent = 0;
+    // The global fetch, under the client's fetchRetry: the retries it makes are counted.
+    const fetchStub = stub(globalThis, 'fetch', async (): Promise<Response> => {
+      sent++;
+      return responseFactory(body, { status: 503, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    try {
+      const error = await assertRejects(() => row.call(client), Error);
+
+      assertEquals(error.message, `${row.failure}: 503 ${JSON.stringify(body)}`);
+      assertEquals(sent, 1);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
