@@ -11,13 +11,15 @@ const KEY = '__API+KEY/1=__';
 type CloudBrowserCall = {
   name: string;
   method: string;
-  // The escaped path: the ids hold a space, a slash and a question mark.
+  // The escaped path: the ids hold a space, a slash, a question mark or a hash.
   path: string;
   // The retries the call asks of fetch: undefined takes fetchRetry's default, 1 sends it once.
   retries: number | undefined;
   // The start of the error a failed call throws.
   failure: string;
   answer: Record<string, unknown>;
+  // What the call gives back for the answer: the answer, nothing (a stop) or its bytes (a video).
+  returns: 'answer' | 'nothing' | 'bytes';
   call: (client: ScrapflyClient) => Promise<unknown>;
 };
 
@@ -28,6 +30,7 @@ const CALLS: CloudBrowserCall[] = [
     path: '/session/checkout%20flow%2F1',
     retries: undefined,
     failure: 'Session get failed',
+    returns: 'answer',
     answer: {
       session_id: 'checkout flow/1',
       run_id: 'run-1',
@@ -58,6 +61,7 @@ const CALLS: CloudBrowserCall[] = [
     path: '/run/run%2F1%3Fx/info',
     retries: undefined,
     failure: 'Run info failed',
+    returns: 'answer',
     answer: {
       run_id: 'run/1?x',
       state: 'finished',
@@ -82,6 +86,7 @@ const CALLS: CloudBrowserCall[] = [
     path: '/run/run%2F1%3Fx/stop',
     retries: 1,
     failure: 'Run stop failed',
+    returns: 'answer',
     answer: {
       success: true,
       run_id: 'run/1?x',
@@ -90,7 +95,65 @@ const CALLS: CloudBrowserCall[] = [
     } satisfies CloudBrowserStopResult,
     call: (client) => client.cloudBrowserRunStop('run/1?x'),
   },
+  {
+    name: 'cloudBrowserSessionStop',
+    method: 'POST',
+    path: '/session/checkout%20flow%2F1/stop',
+    retries: 1,
+    failure: 'Session stop failed',
+    returns: 'nothing',
+    answer: { success: true },
+    call: (client) => client.cloudBrowserSessionStop('checkout flow/1'),
+  },
+  {
+    name: 'cloudBrowserExtensionGet',
+    method: 'GET',
+    path: '/extension/ext%2F1%3Fx%23y',
+    retries: undefined,
+    failure: 'Extension get failed',
+    returns: 'answer',
+    answer: { id: 'ext/1?x#y', name: 'consent clicker' },
+    call: (client) => client.cloudBrowserExtensionGet('ext/1?x#y'),
+  },
+  {
+    name: 'cloudBrowserExtensionDelete',
+    method: 'DELETE',
+    path: '/extension/ext%2F1%3Fx%23y',
+    retries: undefined,
+    failure: 'Extension delete failed',
+    returns: 'answer',
+    answer: { success: true, message: 'Extension deleted' },
+    call: (client) => client.cloudBrowserExtensionDelete('ext/1?x#y'),
+  },
+  {
+    name: 'cloudBrowserVideo',
+    method: 'GET',
+    path: '/run/run%2F1%3Fx/video',
+    retries: undefined,
+    failure: 'Video download failed',
+    returns: 'bytes',
+    answer: { frame: 1 },
+    call: (client) => client.cloudBrowserVideo('run/1?x'),
+  },
+  {
+    name: 'cloudBrowserPlayback',
+    method: 'GET',
+    path: '/run/run%2F1%3Fx/playback',
+    retries: undefined,
+    failure: 'Playback get failed',
+    returns: 'answer',
+    answer: { available: true, status: 'ready', video_url: '/run/run-1/video' },
+    call: (client) => client.cloudBrowserPlayback('run/1?x'),
+  },
 ];
+
+const GIVES = { answer: 'returns the answer', nothing: 'returns nothing', bytes: 'returns the bytes of the answer' };
+
+// The call's result as the answer it carries: a video's bytes are read back as the JSON they hold.
+function carried(row: CloudBrowserCall, got: unknown): unknown {
+  if (row.returns === 'bytes') return JSON.parse(new TextDecoder().decode((got as { data: ArrayBuffer }).data));
+  return got;
+}
 
 // Stubs fetch with one answer and records each request as "METHOD ORIGIN+ESCAPED-PATH key=KEY ua=UA retries=N".
 function serve(client: ScrapflyClient, status: number, body: unknown, seen: string[]) {
@@ -103,7 +166,7 @@ function serve(client: ScrapflyClient, status: number, body: unknown, seen: stri
 }
 
 for (const row of CALLS) {
-  Deno.test(`${row.name}: sends ${row.method} to the path of its id and returns the answer`, async () => {
+  Deno.test(`${row.name}: sends ${row.method} to the escaped path of its id and ${GIVES[row.returns]}`, async () => {
     const client = new ScrapflyClient({ key: KEY });
     const seen: string[] = [];
     const fetchStub = serve(client, 200, row.answer, seen);
@@ -111,7 +174,7 @@ for (const row of CALLS) {
     try {
       const got = await row.call(client);
 
-      assertEquals(got, row.answer);
+      assertEquals(carried(row, got), row.returns === 'nothing' ? undefined : row.answer);
       assertEquals(seen, [
         `${row.method} ${client.CLOUD_BROWSER_API_HOST}${row.path} key=${KEY} ua=Typescript Scrapfly SDK retries=${row.retries}`,
       ]);

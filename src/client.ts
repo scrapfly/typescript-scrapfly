@@ -1927,7 +1927,7 @@ export class ScrapflyClient {
    * Stop a Cloud Browser session. It is sent once: a stop that went through answers 404 when it is sent again.
    */
   async cloudBrowserSessionStop(sessionId: string): Promise<void> {
-    const url = new URL(this.cloudBrowserApiHost + '/session/' + sessionId + '/stop');
+    const url = new URL(this.cloudBrowserApiHost + '/session/' + encodeURIComponent(sessionId) + '/stop');
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2015,7 +2015,7 @@ export class ScrapflyClient {
    * Delete a browser extension.
    */
   async cloudBrowserExtensionDelete(extensionId: string): Promise<{ success: boolean; message: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/extension/' + extensionId);
+    const url = new URL(this.cloudBrowserApiHost + '/extension/' + encodeURIComponent(extensionId));
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2034,7 +2034,7 @@ export class ScrapflyClient {
    * Get details of a specific browser extension.
    */
   async cloudBrowserExtensionGet(extensionId: string): Promise<Record<string, any>> {
-    const url = new URL(this.cloudBrowserApiHost + '/extension/' + extensionId);
+    const url = new URL(this.cloudBrowserApiHost + '/extension/' + encodeURIComponent(extensionId));
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2649,7 +2649,7 @@ export class ScrapflyClient {
    * Returns the video as an ArrayBuffer (stream from server).
    */
   async cloudBrowserVideo(runId: string): Promise<{ data: ArrayBuffer; filename: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/run/' + runId + '/video');
+    const url = new URL(this.cloudBrowserApiHost + '/run/' + encodeURIComponent(runId) + '/video');
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2672,7 +2672,7 @@ export class ScrapflyClient {
    * 'disabled'), `metadata`, `video_url`, and `retry_after_ms`.
    */
   async cloudBrowserPlayback(runId: string): Promise<Record<string, any>> {
-    const url = new URL(this.cloudBrowserApiHost + '/run/' + runId + '/playback');
+    const url = new URL(this.cloudBrowserApiHost + '/run/' + encodeURIComponent(runId) + '/playback');
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({

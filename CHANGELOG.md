@@ -24,6 +24,9 @@
 
 - From the JSR package on Node.js and Bun, `saveScreenshot` makes its directory and writes the image,
   `CrawlerArtifact.save` writes its file, and `cloudBrowserExtensionUpload` reads its file.
+- `cloudBrowserSessionStop`, `cloudBrowserExtensionGet`, `cloudBrowserExtensionDelete`, `cloudBrowserVideo` and
+  `cloudBrowserPlayback` put their id into the path as one escaped segment, as the vault calls do: an id holding `/`,
+  `?`, `#` or a space no longer reaches another route.
 
 ## 2.1.0 (2026-12-04)
 
