@@ -2662,8 +2662,15 @@ export class ScrapflyClient {
       throw new Error(`Video download failed: ${response.status} ${await response.text()}`);
     }
 
-    const filename = runId + '.webm';
-    return { data: await response.arrayBuffer(), filename };
+    return { data: await response.arrayBuffer(), filename: ScrapflyClient.videoFileName(runId) };
+  }
+
+  /**
+   * A run's video file name: the run id with each character outside A-Z, a-z, 0-9, '.', '_' and '-' replaced by '_',
+   * then '.webm'.
+   */
+  private static videoFileName(runId: string): string {
+    return runId.replace(/[^A-Za-z0-9._-]/g, '_') + '.webm';
   }
 
   /**

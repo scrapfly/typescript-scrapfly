@@ -215,6 +215,29 @@ for (const row of CALLS) {
   });
 }
 
+// A run id and the file name of its video: one file name, with no separator, whatever the id holds.
+const VIDEO_FILE_NAMES: [string, string][] = [
+  ['01JF8Q-run_1.2', '01JF8Q-run_1.2.webm'],
+  ['run/1?x', 'run_1_x.webm'],
+  ['../etc/passwd', '.._etc_passwd.webm'],
+  ['a\\b c#d', 'a_b_c_d.webm'],
+];
+
+for (const [runId, filename] of VIDEO_FILE_NAMES) {
+  Deno.test(`cloudBrowserVideo: the video of run ${JSON.stringify(runId)} is named ${filename}`, async () => {
+    const client = new ScrapflyClient({ key: KEY });
+    const fetchStub = serve(client, 200, {}, []);
+
+    try {
+      const video = await client.cloudBrowserVideo(runId);
+
+      assertEquals(video.filename, filename);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
+
 const ITEM: VaultItemCreate = {
   type: 'password',
   label: 'web-scraping.dev',

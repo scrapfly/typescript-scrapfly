@@ -32,6 +32,8 @@
   resolved to another route: `cloudBrowserExtensionDelete('..')` sent its `DELETE` to `/`. From JavaScript, an id that
   is not a string (`undefined`, `null`) is refused the same way. The crawl refresh calls refuse an empty uuid with this
   `ScrapflyError` too, no longer a `ScrapflyCrawlerError`.
+- `cloudBrowserVideo(runId)` names its file with the run id's characters outside `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`
+  replaced by `_`: a run id holding `/` or `..` gave a `filename` that pointed into another directory.
 
 ## 2.1.0 (2026-12-04)
 
