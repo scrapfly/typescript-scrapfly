@@ -96,15 +96,33 @@ Deno.test('fetchRetry: fails after max retries', async () => {
   fetchStub.restore();
 });
 
+// The real target's three answers come within this, retry delays included; past it the test fails, naming the stall.
+const REAL_TARGET_DEADLINE_MS = 20_000;
+
 Deno.test('fetchRetry: fails after max retries on real target', async () => {
-  await assertRejects(
-    async () => {
-      const resp = await fetchRetry({"url": "https://httpbin.dev/status/500"}, 3);
-    },
-    Error,
-    'Fetch failed with status: 500'
+  const deadline = new AbortController();
+  const timer = setTimeout(
+    () => deadline.abort(new Error(`httpbin.dev did not answer within ${REAL_TARGET_DEADLINE_MS} ms`)),
+    REAL_TARGET_DEADLINE_MS,
   );
-  
+  // The real fetch, bound to the deadline: fetchRetry passes no signal of its own.
+  const realFetch = globalThis.fetch;
+  const fetchStub = stub(globalThis, 'fetch', (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    realFetch(input, { ...init, signal: deadline.signal })
+  );
+
+  try {
+    await assertRejects(
+      async () => {
+        await fetchRetry({"url": "https://httpbin.dev/status/500"}, 3);
+      },
+      Error,
+      'Fetch failed with status: 500'
+    );
+  } finally {
+    clearTimeout(timer);
+    fetchStub.restore();
+  }
 });
 
 
