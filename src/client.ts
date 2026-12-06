@@ -1882,6 +1882,9 @@ export class ScrapflyClient {
    * always performs a GET — the endpoint's purpose is to harvest cookies /
    * clearance tokens via an Unblocker navigation, not to proxy arbitrary
    * HTTP requests.
+   *
+   * It is sent once: a 5xx or a network error is thrown, not retried, since a replayed unblock can open a second
+   * session.
    */
   async cloudBrowserUnblock(options: {
     url: string;
@@ -1915,7 +1918,7 @@ export class ScrapflyClient {
         'user-agent': this.ua,
       },
       body: JSON.stringify(jsonBody),
-    });
+    }, 1);
 
     if (!response.ok) {
       throw new Error(`Unblock failed: ${response.status} ${await response.text()}`);
@@ -2028,13 +2031,14 @@ export class ScrapflyClient {
   }
 
   /**
-   * Delete a browser extension.
+   * Delete a browser extension. It is sent once: a 5xx or a network error is thrown, not retried.
    */
   async cloudBrowserExtensionDelete(extensionId: string): Promise<{ success: boolean; message: string }> {
     return await this.cloudBrowserJson<{ success: boolean; message: string }>(
       'DELETE',
       '/extension/' + ScrapflyClient.idSegment(extensionId),
       'Extension delete',
+      1,
     );
   }
 

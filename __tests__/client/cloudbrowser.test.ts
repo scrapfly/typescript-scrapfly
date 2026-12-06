@@ -133,7 +133,7 @@ const CALLS: CloudBrowserCall[] = [
     name: 'cloudBrowserExtensionDelete',
     method: 'DELETE',
     path: '/extension/ext%2F1%3Fx%23y',
-    retries: undefined,
+    retries: 1,
     failure: 'Extension delete failed',
     returns: 'answer',
     answer: { success: true, message: 'Extension deleted' },
@@ -327,13 +327,23 @@ for (const row of [...CALLS, ...OTHER_CALLS_OF_AN_ID]) {
   }
 }
 
-// The stops: one that went through answers 404 when it is sent again, so a failed one is never replayed.
+// The calls sent once: the stops, the extension delete and the unblock, which a replay can run twice.
 const SENT_ONCE: { name: string; failure: string; call: (client: ScrapflyClient) => Promise<unknown> }[] = [
   { name: 'cloudBrowserRunStop', failure: 'Run stop failed', call: (client) => client.cloudBrowserRunStop('run-1') },
   {
     name: 'cloudBrowserSessionStop',
     failure: 'Session stop failed',
     call: (client) => client.cloudBrowserSessionStop('session-1'),
+  },
+  {
+    name: 'cloudBrowserExtensionDelete',
+    failure: 'Extension delete failed',
+    call: (client) => client.cloudBrowserExtensionDelete('ext-1'),
+  },
+  {
+    name: 'cloudBrowserUnblock',
+    failure: 'Unblock failed',
+    call: (client) => client.cloudBrowserUnblock({ url: 'https://web-scraping.dev/products' }),
   },
 ];
 
