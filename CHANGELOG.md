@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `cloudBrowserSession(sessionId)`: one running Cloud Browser session of the key's project and environment, with its
+  `run_id`, as a `CloudBrowserSession`.
+- `cloudBrowserRunInfo(runId)`: a Cloud Browser run's state, its time and bandwidth, and the API credits it costs, as a
+  `CloudBrowserRunInfo`.
+- `cloudBrowserRunStop(runId)`: stops a Cloud Browser run by its run id. It is sent once.
+
 ### Changed
 
 - The npm package and the JSR package accept a range of each dependency, from the version they pinned:

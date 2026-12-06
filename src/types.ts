@@ -273,3 +273,61 @@ export type VaultProbeResult = {
   item_count: number;
   warnings?: string[];
 };
+
+// ---------------------------------------------------------------------------
+// Cloud Browser sessions and runs.
+// ---------------------------------------------------------------------------
+
+/** One running Cloud Browser session, as `cloudBrowserSession` returns it. */
+export type CloudBrowserSession = {
+  session_id: string;
+  run_id: string;
+  proxy_pool: string;
+  start_time: string;
+  runtime_ms: number;
+  timeout: number;
+  attached_by?: string;
+  /** When `attached_by` attached; `0001-01-01T00:00:00Z` when no one did. */
+  attached_at: string;
+  env?: string;
+  project?: string;
+  annotations?: Record<string, string>;
+  /** The run's stop path, `/run/{run_id}/stop`. */
+  stop_url?: string;
+  mcp_endpoint?: string;
+  vnc_enabled?: boolean;
+  rtc_enabled?: boolean;
+  /** The salted form `<project_salt>-<vnc_password>`. */
+  vnc_password?: string;
+  rtc_username?: string;
+  rtc_password?: string;
+  bandwidth_up: number;
+  bandwidth_down: number;
+};
+
+/** A Cloud Browser run, as `cloudBrowserRunInfo` returns it: a running run answers its cost so far. */
+export type CloudBrowserRunInfo = {
+  run_id: string;
+  state: 'running' | 'finished';
+  start_time: string;
+  /** `0001-01-01T00:00:00Z` while the run is running: read `state`. */
+  end_time: string;
+  runtime_ms: number;
+  bandwidth_up: number;
+  bandwidth_down: number;
+  proxy_pool: string;
+  session_id?: string;
+  success: boolean;
+  error_code?: string;
+  api_credits: number;
+  navigated_urls?: string[];
+  first_url?: string;
+};
+
+/** The answer to `cloudBrowserRunStop`. */
+export type CloudBrowserStopResult = {
+  success: boolean;
+  run_id: string;
+  session_id: string;
+  message: string;
+};

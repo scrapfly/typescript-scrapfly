@@ -9,6 +9,9 @@ import { BrowserConfig } from './browserconfig.ts';
 import { type AccountData, type ClassifyOptions, type ClassifyResult, ExtractionResult, ScrapeResult, ScreenshotResult } from './result.ts';
 import { log } from './logger.ts';
 import type {
+  CloudBrowserRunInfo,
+  CloudBrowserSession,
+  CloudBrowserStopResult,
   Rec,
   Vault,
   VaultItem,
@@ -1936,6 +1939,57 @@ export class ScrapflyClient {
     if (!response.ok) {
       throw new Error(`Session stop failed: ${response.status} ${await response.text()}`);
     }
+  }
+
+  /**
+   * Get one running Cloud Browser session of the key's project and environment.
+   */
+  async cloudBrowserSession(sessionId: string): Promise<CloudBrowserSession> {
+    return await this.cloudBrowserJson<CloudBrowserSession>(
+      'GET',
+      '/session/' + encodeURIComponent(sessionId),
+      'Session get',
+    );
+  }
+
+  /**
+   * Get a Cloud Browser run: its state, its time and bandwidth, and the API credits it costs. A running run answers
+   * its cost so far.
+   */
+  async cloudBrowserRunInfo(runId: string): Promise<CloudBrowserRunInfo> {
+    return await this.cloudBrowserJson<CloudBrowserRunInfo>(
+      'GET',
+      '/run/' + encodeURIComponent(runId) + '/info',
+      'Run info',
+    );
+  }
+
+  /**
+   * Stop a Cloud Browser run. It is sent once: a stop that went through answers 404 when it is sent again.
+   */
+  async cloudBrowserRunStop(runId: string): Promise<CloudBrowserStopResult> {
+    return await this.cloudBrowserJson<CloudBrowserStopResult>(
+      'POST',
+      '/run/' + encodeURIComponent(runId) + '/stop',
+      'Run stop',
+      1,
+    );
+  }
+
+  /**
+   * Send one request to the Cloud Browser API and return its JSON answer; any other status than 200 throws
+   * "<what> failed: <status> <body>". `retries` is fetch's: undefined takes its default.
+   */
+  private async cloudBrowserJson<T>(method: 'GET' | 'POST', path: string, what: string, retries?: number): Promise<T> {
+    const url = new URL(this.cloudBrowserApiHost + path);
+    url.searchParams.set('key', this.key);
+
+    const response = await this.fetch({ url: url.toString(), method, headers: { 'user-agent': this.ua } }, retries);
+
+    if (!response.ok) {
+      throw new Error(`${what} failed: ${response.status} ${await response.text()}`);
+    }
+    return await response.json() as T;
   }
 
   /**

@@ -45,6 +45,9 @@ export type { BrowserDownload, CdpSend, CdpSession, CloudBrowserDownloadsOptions
 // Enum, hence a value export: callers name VaultLinkedService.ONE_PASSWORD.
 export { VaultLinkedService } from './types.ts';
 export type {
+  CloudBrowserRunInfo,
+  CloudBrowserSession,
+  CloudBrowserStopResult,
   Vault,
   VaultItem,
   VaultItemCreate,
