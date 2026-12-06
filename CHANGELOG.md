@@ -27,6 +27,11 @@
 - `cloudBrowserSessionStop`, `cloudBrowserExtensionGet`, `cloudBrowserExtensionDelete`, `cloudBrowserVideo` and
   `cloudBrowserPlayback` put their id into the path as one escaped segment, as the vault calls do: an id holding `/`,
   `?`, `#` or a space no longer reaches another route.
+- Every call that puts an id into its path (a Cloud Browser session, run, extension, vault or vault item, a crawl, a
+  schedule) throws a `ScrapflyError` before any request for an id of `""`, `"."` or `".."`, which `new URL()` dropped or
+  resolved to another route: `cloudBrowserExtensionDelete('..')` sent its `DELETE` to `/`. From JavaScript, an id that
+  is not a string (`undefined`, `null`) is refused the same way. The crawl refresh calls refuse an empty uuid with this
+  `ScrapflyError` too, no longer a `ScrapflyCrawlerError`.
 
 ## 2.1.0 (2026-12-04)
 

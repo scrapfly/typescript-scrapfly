@@ -1,7 +1,14 @@
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
 import { ScrapflyClient } from '../../src/client.ts';
-import type { CloudBrowserRunInfo, CloudBrowserSession, CloudBrowserStopResult } from '../../src/main.ts';
+import * as errors from '../../src/errors.ts';
+import type {
+  CloudBrowserRunInfo,
+  CloudBrowserSession,
+  CloudBrowserStopResult,
+  VaultItemCreate,
+  VaultServiceLink,
+} from '../../src/main.ts';
 import type { RequestOptions } from '../../src/utils.ts';
 import { responseFactory } from '../utils.ts';
 
@@ -20,7 +27,9 @@ type CloudBrowserCall = {
   answer: Record<string, unknown>;
   // What the call gives back for the answer: the answer, nothing (a stop) or its bytes (a video).
   returns: 'answer' | 'nothing' | 'bytes';
-  call: (client: ScrapflyClient) => Promise<unknown>;
+  // The id the call is sent with, which the path escapes.
+  id: string;
+  call: (client: ScrapflyClient, id: string) => Promise<unknown>;
 };
 
 const CALLS: CloudBrowserCall[] = [
@@ -53,7 +62,8 @@ const CALLS: CloudBrowserCall[] = [
       bandwidth_up: 10,
       bandwidth_down: 20,
     } satisfies CloudBrowserSession,
-    call: (client) => client.cloudBrowserSession('checkout flow/1'),
+    id: 'checkout flow/1',
+    call: (client, id) => client.cloudBrowserSession(id),
   },
   {
     name: 'cloudBrowserRunInfo',
@@ -78,7 +88,8 @@ const CALLS: CloudBrowserCall[] = [
       navigated_urls: ['https://web-scraping.dev/products'],
       first_url: 'https://web-scraping.dev/products',
     } satisfies CloudBrowserRunInfo,
-    call: (client) => client.cloudBrowserRunInfo('run/1?x'),
+    id: 'run/1?x',
+    call: (client, id) => client.cloudBrowserRunInfo(id),
   },
   {
     name: 'cloudBrowserRunStop',
@@ -93,7 +104,8 @@ const CALLS: CloudBrowserCall[] = [
       session_id: 'checkout flow/1',
       message: 'Session terminated successfully',
     } satisfies CloudBrowserStopResult,
-    call: (client) => client.cloudBrowserRunStop('run/1?x'),
+    id: 'run/1?x',
+    call: (client, id) => client.cloudBrowserRunStop(id),
   },
   {
     name: 'cloudBrowserSessionStop',
@@ -103,7 +115,8 @@ const CALLS: CloudBrowserCall[] = [
     failure: 'Session stop failed',
     returns: 'nothing',
     answer: { success: true },
-    call: (client) => client.cloudBrowserSessionStop('checkout flow/1'),
+    id: 'checkout flow/1',
+    call: (client, id) => client.cloudBrowserSessionStop(id),
   },
   {
     name: 'cloudBrowserExtensionGet',
@@ -113,7 +126,8 @@ const CALLS: CloudBrowserCall[] = [
     failure: 'Extension get failed',
     returns: 'answer',
     answer: { id: 'ext/1?x#y', name: 'consent clicker' },
-    call: (client) => client.cloudBrowserExtensionGet('ext/1?x#y'),
+    id: 'ext/1?x#y',
+    call: (client, id) => client.cloudBrowserExtensionGet(id),
   },
   {
     name: 'cloudBrowserExtensionDelete',
@@ -123,7 +137,8 @@ const CALLS: CloudBrowserCall[] = [
     failure: 'Extension delete failed',
     returns: 'answer',
     answer: { success: true, message: 'Extension deleted' },
-    call: (client) => client.cloudBrowserExtensionDelete('ext/1?x#y'),
+    id: 'ext/1?x#y',
+    call: (client, id) => client.cloudBrowserExtensionDelete(id),
   },
   {
     name: 'cloudBrowserVideo',
@@ -133,7 +148,8 @@ const CALLS: CloudBrowserCall[] = [
     failure: 'Video download failed',
     returns: 'bytes',
     answer: { frame: 1 },
-    call: (client) => client.cloudBrowserVideo('run/1?x'),
+    id: 'run/1?x',
+    call: (client, id) => client.cloudBrowserVideo(id),
   },
   {
     name: 'cloudBrowserPlayback',
@@ -143,7 +159,8 @@ const CALLS: CloudBrowserCall[] = [
     failure: 'Playback get failed',
     returns: 'answer',
     answer: { available: true, status: 'ready', video_url: '/run/run-1/video' },
-    call: (client) => client.cloudBrowserPlayback('run/1?x'),
+    id: 'run/1?x',
+    call: (client, id) => client.cloudBrowserPlayback(id),
   },
 ];
 
@@ -172,7 +189,7 @@ for (const row of CALLS) {
     const fetchStub = serve(client, 200, row.answer, seen);
 
     try {
-      const got = await row.call(client);
+      const got = await row.call(client, row.id);
 
       assertEquals(carried(row, got), row.returns === 'nothing' ? undefined : row.answer);
       assertEquals(seen, [
@@ -189,13 +206,102 @@ for (const row of CALLS) {
     const fetchStub = serve(client, 404, body, []);
 
     try {
-      const error = await assertRejects(() => row.call(client), Error);
+      const error = await assertRejects(() => row.call(client, row.id), Error);
 
       assertEquals(error.message, `${row.failure}: 404 ${JSON.stringify(body)}`);
     } finally {
       fetchStub.restore();
     }
   });
+}
+
+const ITEM: VaultItemCreate = {
+  type: 'password',
+  label: 'web-scraping.dev',
+  origin: 'https://web-scraping.dev',
+  secret: { password: 'hunter2' },
+};
+const LINK: VaultServiceLink = {
+  linked_service: '1password',
+  token: 'service-token',
+  linked_service_data: { vault_name: 'Shared' },
+};
+
+// Every other call that puts an id into its path, its other arguments valid: crawls, vaults, vault items, a vault's
+// service and schedules. A call of two ids has a row for each.
+const OTHER_CALLS_OF_AN_ID: { name: string; call: (client: ScrapflyClient, id: string) => Promise<unknown> }[] = [
+  { name: 'crawlStatus', call: (client, id) => client.crawlStatus(id) },
+  { name: 'crawlUrls', call: (client, id) => client.crawlUrls(id) },
+  { name: 'crawlContents', call: (client, id) => client.crawlContents(id, { format: 'markdown' }) },
+  {
+    name: 'crawlContentsBatch',
+    call: (client, id) => client.crawlContentsBatch(id, ['https://web-scraping.dev/products'], ['markdown']),
+  },
+  { name: 'crawlArtifact', call: (client, id) => client.crawlArtifact(id) },
+  { name: 'crawlCancel', call: (client, id) => client.crawlCancel(id) },
+  { name: 'crawlRefreshNow', call: (client, id) => client.crawlRefreshNow(id) },
+  { name: 'crawlRefreshSettings', call: (client, id) => client.crawlRefreshSettings(id, { enabled: true }) },
+  { name: 'crawlRefreshHistory', call: (client, id) => client.crawlRefreshHistory(id) },
+  { name: 'cloudBrowserVaultGet', call: (client, id) => client.cloudBrowserVaultGet(id) },
+  { name: 'cloudBrowserVaultUpdate', call: (client, id) => client.cloudBrowserVaultUpdate(id, { name: 'logins' }) },
+  { name: 'cloudBrowserVaultDelete', call: (client, id) => client.cloudBrowserVaultDelete(id) },
+  { name: 'cloudBrowserVaultRotate', call: (client, id) => client.cloudBrowserVaultRotate(id, 'vault-key') },
+  { name: 'cloudBrowserVaultItemList', call: (client, id) => client.cloudBrowserVaultItemList(id) },
+  {
+    name: 'cloudBrowserVaultItemCreate',
+    call: (client, id) => client.cloudBrowserVaultItemCreate(id, 'vault-key', ITEM),
+  },
+  {
+    name: 'cloudBrowserVaultItemUpdate, its vault id',
+    call: (client, id) => client.cloudBrowserVaultItemUpdate(id, 'item-1', { label: 'web-scraping.dev' }),
+  },
+  {
+    name: 'cloudBrowserVaultItemUpdate, its item id',
+    call: (client, id) => client.cloudBrowserVaultItemUpdate('vault-1', id, { label: 'web-scraping.dev' }),
+  },
+  {
+    name: 'cloudBrowserVaultItemDelete, its vault id',
+    call: (client, id) => client.cloudBrowserVaultItemDelete(id, 'item-1'),
+  },
+  {
+    name: 'cloudBrowserVaultItemDelete, its item id',
+    call: (client, id) => client.cloudBrowserVaultItemDelete('vault-1', id),
+  },
+  {
+    name: 'cloudBrowserVaultServiceLink',
+    call: (client, id) => client.cloudBrowserVaultServiceLink(id, 'vault-key', LINK),
+  },
+  { name: 'cloudBrowserVaultServiceUpdate', call: (client, id) => client.cloudBrowserVaultServiceUpdate(id, {}) },
+  { name: 'cloudBrowserVaultServiceUnlink', call: (client, id) => client.cloudBrowserVaultServiceUnlink(id) },
+  { name: 'cloudBrowserVaultServiceSync', call: (client, id) => client.cloudBrowserVaultServiceSync(id, 'vault-key') },
+  { name: 'cloudBrowserVaultServiceTest', call: (client, id) => client.cloudBrowserVaultServiceTest(id, 'vault-key') },
+  { name: 'getSchedule', call: (client, id) => client.getSchedule(id) },
+  { name: 'updateSchedule', call: (client, id) => client.updateSchedule(id, { notes: 'weekly' }) },
+  { name: 'cancelSchedule', call: (client, id) => client.cancelSchedule(id) },
+  { name: 'pauseSchedule', call: (client, id) => client.pauseSchedule(id) },
+  { name: 'resumeSchedule', call: (client, id) => client.resumeSchedule(id) },
+  { name: 'executeSchedule', call: (client, id) => client.executeSchedule(id) },
+];
+
+for (const row of [...CALLS, ...OTHER_CALLS_OF_AN_ID]) {
+  // undefined: an untyped JavaScript caller's missing id.
+  for (const id of ['', '.', '..', undefined as unknown as string]) {
+    Deno.test(`${row.name}: an id of ${JSON.stringify(id)} throws before any request`, async () => {
+      const client = new ScrapflyClient({ key: KEY });
+      let sent = 0;
+      const fetchStub = stub(globalThis, 'fetch', async (): Promise<Response> => {
+        sent++;
+        return responseFactory({}, { status: 200, headers: { 'Content-Type': 'application/json' } });
+      });
+
+      try {
+        await assertRejects(() => row.call(client, id), errors.ScrapflyError, 'An id must not be empty, "." or ".."');
+        assertEquals(sent, 0);
+      } finally {
+        fetchStub.restore();
+      }
+    });
+  }
 }
 
 // The stops: one that went through answers 404 when it is sent again, so a failed one is never replayed.

@@ -1128,9 +1128,10 @@ export class ScrapflyClient {
    * `GET /crawl/{uuid}/status`
    */
   async crawlStatus(uuid: string): Promise<CrawlerStatus> {
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/status`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/status`);
       url.search = new URLSearchParams({ key: this.key }).toString();
       response = await this.fetch({
         url: url.toString(),
@@ -1174,9 +1175,10 @@ export class ScrapflyClient {
     const page = opts?.page ?? 1;
     const perPage = opts?.per_page ?? 100;
 
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/urls`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/urls`);
       const params: Record<string, string> = { key: this.key };
       if (opts?.status) params.status = opts.status;
       if (opts?.page !== undefined) params.page = String(opts.page);
@@ -1246,9 +1248,10 @@ export class ScrapflyClient {
     if (opts.plain && !opts.url) {
       throw new errors.CrawlerConfigError('plain=true requires a single `url` argument');
     }
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/contents`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/contents`);
       // Note: the server query param is `formats` (plural), not `format`. The
       // public docs say `format` but the actual server only accepts `formats`.
       // We expose `format` (singular) as the SDK option since that's what users
@@ -1324,9 +1327,10 @@ export class ScrapflyClient {
     if (formats.length === 0) {
       throw new errors.CrawlerConfigError('crawlContentsBatch requires at least one format');
     }
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/contents/batch`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/contents/batch`);
       url.search = new URLSearchParams({ key: this.key, formats: formats.join(',') }).toString();
       response = await this.fetch({
         url: url.toString(),
@@ -1370,9 +1374,10 @@ export class ScrapflyClient {
    * `save(path)` helper for the common case of writing the artifact to disk.
    */
   async crawlArtifact(uuid: string, type: CrawlerArtifactType = 'warc'): Promise<CrawlerArtifact> {
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/artifact`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/artifact`);
       url.search = new URLSearchParams({ key: this.key, type }).toString();
       response = await this.fetch({
         url: url.toString(),
@@ -1435,9 +1440,10 @@ export class ScrapflyClient {
    * public API. Fixed in 0.8.0 to use the correct documented endpoint.
    */
   async crawlCancel(uuid: string): Promise<boolean> {
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/cancel`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/cancel`);
       url.search = new URLSearchParams({ key: this.key }).toString();
       response = await this.fetch({
         url: url.toString(),
@@ -1480,12 +1486,10 @@ export class ScrapflyClient {
    * starts a second re-scrape of the whole site.
    */
   async crawlRefreshNow(uuid: string): Promise<CrawlerRefreshState> {
-    if (!uuid) {
-      throw new errors.ScrapflyCrawlerError('uuid must be a non-empty string');
-    }
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/refresh`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/refresh`);
       url.search = new URLSearchParams({ key: this.key }).toString();
       // One attempt: the server may have accepted the billable refresh even
       // when its response is lost or replaced by a gateway error.
@@ -1525,9 +1529,6 @@ export class ScrapflyClient {
     uuid: string,
     settings: { enabled?: boolean; interval_seconds?: number },
   ): Promise<CrawlerRefreshState> {
-    if (!uuid) {
-      throw new errors.ScrapflyCrawlerError('uuid must be a non-empty string');
-    }
     if (settings?.enabled === undefined && settings?.interval_seconds === undefined) {
       throw new errors.ScrapflyCrawlerError('pass at least one of enabled, interval_seconds');
     }
@@ -1548,9 +1549,10 @@ export class ScrapflyClient {
     if (settings.enabled !== undefined) payload.refresh = settings.enabled;
     if (settings.interval_seconds !== undefined) payload.refresh_interval = settings.interval_seconds;
 
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/refresh`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/refresh`);
       url.search = new URLSearchParams({ key: this.key }).toString();
       response = await this.fetch({
         url: url.toString(),
@@ -1582,12 +1584,10 @@ export class ScrapflyClient {
    * exists to show recent activity.
    */
   async crawlRefreshHistory(uuid: string, opts?: { limit?: number }): Promise<CrawlerRefreshEntry[]> {
-    if (!uuid) {
-      throw new errors.ScrapflyCrawlerError('uuid must be a non-empty string');
-    }
+    const segment = ScrapflyClient.idSegment(uuid);
     let response: Response;
     try {
-      const url = new URL(`${this.HOST}/crawl/${encodeURIComponent(uuid)}/refresh/history`);
+      const url = new URL(`${this.HOST}/crawl/${segment}/refresh/history`);
       const params: Rec<string> = { key: this.key };
       if (opts?.limit !== undefined) params.limit = String(opts.limit);
       url.search = new URLSearchParams(params).toString();
@@ -1927,7 +1927,7 @@ export class ScrapflyClient {
    * Stop a Cloud Browser session. It is sent once: a stop that went through answers 404 when it is sent again.
    */
   async cloudBrowserSessionStop(sessionId: string): Promise<void> {
-    const url = new URL(this.cloudBrowserApiHost + '/session/' + encodeURIComponent(sessionId) + '/stop');
+    const url = new URL(this.cloudBrowserApiHost + '/session/' + ScrapflyClient.idSegment(sessionId) + '/stop');
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -1947,7 +1947,7 @@ export class ScrapflyClient {
   async cloudBrowserSession(sessionId: string): Promise<CloudBrowserSession> {
     return await this.cloudBrowserJson<CloudBrowserSession>(
       'GET',
-      '/session/' + encodeURIComponent(sessionId),
+      '/session/' + ScrapflyClient.idSegment(sessionId),
       'Session get',
     );
   }
@@ -1959,7 +1959,7 @@ export class ScrapflyClient {
   async cloudBrowserRunInfo(runId: string): Promise<CloudBrowserRunInfo> {
     return await this.cloudBrowserJson<CloudBrowserRunInfo>(
       'GET',
-      '/run/' + encodeURIComponent(runId) + '/info',
+      '/run/' + ScrapflyClient.idSegment(runId) + '/info',
       'Run info',
     );
   }
@@ -1970,17 +1970,33 @@ export class ScrapflyClient {
   async cloudBrowserRunStop(runId: string): Promise<CloudBrowserStopResult> {
     return await this.cloudBrowserJson<CloudBrowserStopResult>(
       'POST',
-      '/run/' + encodeURIComponent(runId) + '/stop',
+      '/run/' + ScrapflyClient.idSegment(runId) + '/stop',
       'Run stop',
       1,
     );
   }
 
   /**
+   * An id as one escaped path segment. An id of "", "." or "..", or one that is not a string (a JavaScript caller's
+   * undefined or null), throws a ScrapflyError before any request.
+   */
+  private static idSegment(id: string): string {
+    if (typeof id !== 'string' || id === '' || id === '.' || id === '..') {
+      throw new errors.ScrapflyError(`An id must not be empty, "." or "..": got ${JSON.stringify(id)}`);
+    }
+    return encodeURIComponent(id);
+  }
+
+  /**
    * Send one request to the Cloud Browser API and return its JSON answer; any other status than 200 throws
    * "<what> failed: <status> <body>". `retries` is fetch's: undefined takes its default.
    */
-  private async cloudBrowserJson<T>(method: 'GET' | 'POST', path: string, what: string, retries?: number): Promise<T> {
+  private async cloudBrowserJson<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    what: string,
+    retries?: number,
+  ): Promise<T> {
     const url = new URL(this.cloudBrowserApiHost + path);
     url.searchParams.set('key', this.key);
 
@@ -2015,38 +2031,22 @@ export class ScrapflyClient {
    * Delete a browser extension.
    */
   async cloudBrowserExtensionDelete(extensionId: string): Promise<{ success: boolean; message: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/extension/' + encodeURIComponent(extensionId));
-    url.searchParams.set('key', this.key);
-
-    const response = await this.fetch({
-      url: url.toString(),
-      method: 'DELETE',
-      headers: { 'user-agent': this.ua },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Extension delete failed: ${response.status} ${await response.text()}`);
-    }
-    return await response.json() as { success: boolean; message: string };
+    return await this.cloudBrowserJson<{ success: boolean; message: string }>(
+      'DELETE',
+      '/extension/' + ScrapflyClient.idSegment(extensionId),
+      'Extension delete',
+    );
   }
 
   /**
    * Get details of a specific browser extension.
    */
   async cloudBrowserExtensionGet(extensionId: string): Promise<Record<string, any>> {
-    const url = new URL(this.cloudBrowserApiHost + '/extension/' + encodeURIComponent(extensionId));
-    url.searchParams.set('key', this.key);
-
-    const response = await this.fetch({
-      url: url.toString(),
-      method: 'GET',
-      headers: { 'user-agent': this.ua },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Extension get failed: ${response.status} ${await response.text()}`);
-    }
-    return await response.json() as Record<string, any>;
+    return await this.cloudBrowserJson<Record<string, any>>(
+      'GET',
+      '/extension/' + ScrapflyClient.idSegment(extensionId),
+      'Extension get',
+    );
   }
 
   /**
@@ -2172,7 +2172,7 @@ export class ScrapflyClient {
 
   /** Get a single vault by id. Does not return any secret material. */
   async cloudBrowserVaultGet(vaultId: string): Promise<{ vault: Vault }> {
-    const url = new URL(this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId));
+    const url = new URL(this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId));
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2192,7 +2192,7 @@ export class ScrapflyClient {
     vaultId: string,
     opts: { name?: string; description?: string },
   ): Promise<{ vault: Vault; message?: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId));
+    const url = new URL(this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId));
     url.searchParams.set('key', this.key);
 
     const body: Record<string, unknown> = {};
@@ -2217,7 +2217,7 @@ export class ScrapflyClient {
 
   /** Delete a vault and every item in it. Does not require the vault key. */
   async cloudBrowserVaultDelete(vaultId: string): Promise<{ success: boolean; message: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId));
+    const url = new URL(this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId));
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2246,7 +2246,7 @@ export class ScrapflyClient {
     currentVaultKey: string,
   ): Promise<{ key: string; message: string }> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/rotate',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/rotate',
     );
     url.searchParams.set('key', this.key);
 
@@ -2270,7 +2270,7 @@ export class ScrapflyClient {
   /** List items in a vault. Items carry only opaque ciphertext, no plaintext. */
   async cloudBrowserVaultItemList(vaultId: string): Promise<{ items: VaultItem[] }> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/item',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/item',
     );
     url.searchParams.set('key', this.key);
 
@@ -2297,7 +2297,7 @@ export class ScrapflyClient {
     item: VaultItemCreate,
   ): Promise<{ item: VaultItem; message: string }> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/item',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/item',
     );
     url.searchParams.set('key', this.key);
 
@@ -2359,9 +2359,9 @@ export class ScrapflyClient {
     const url = new URL(
       this.cloudBrowserApiHost +
         '/vault/' +
-        encodeURIComponent(vaultId) +
+        ScrapflyClient.idSegment(vaultId) +
         '/item/' +
-        encodeURIComponent(itemId),
+        ScrapflyClient.idSegment(itemId),
     );
     url.searchParams.set('key', this.key);
 
@@ -2402,9 +2402,9 @@ export class ScrapflyClient {
     const url = new URL(
       this.cloudBrowserApiHost +
         '/vault/' +
-        encodeURIComponent(vaultId) +
+        ScrapflyClient.idSegment(vaultId) +
         '/item/' +
-        encodeURIComponent(itemId),
+        ScrapflyClient.idSegment(itemId),
     );
     url.searchParams.set('key', this.key);
 
@@ -2453,7 +2453,7 @@ export class ScrapflyClient {
       );
     }
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/service',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/service',
     );
     url.searchParams.set('key', this.key);
 
@@ -2496,7 +2496,7 @@ export class ScrapflyClient {
       );
     }
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/service',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/service',
     );
     url.searchParams.set('key', this.key);
 
@@ -2539,7 +2539,7 @@ export class ScrapflyClient {
     opts: { keepItems?: boolean } = {},
   ): Promise<{ success: boolean; message: string }> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/service',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/service',
     );
     url.searchParams.set('key', this.key);
     url.searchParams.set('keep_items', (opts.keepItems ?? true) ? 'true' : 'false');
@@ -2570,7 +2570,7 @@ export class ScrapflyClient {
    */
   async cloudBrowserVaultServiceSync(vaultId: string, vaultKey: string): Promise<VaultSyncReport> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/service/sync',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/service/sync',
     );
     url.searchParams.set('key', this.key);
 
@@ -2611,7 +2611,7 @@ export class ScrapflyClient {
     opts: { linkedService?: VaultLinkedServiceValue; token?: string } = {},
   ): Promise<VaultProbeResult> {
     const url = new URL(
-      this.cloudBrowserApiHost + '/vault/' + encodeURIComponent(vaultId) + '/service/test',
+      this.cloudBrowserApiHost + '/vault/' + ScrapflyClient.idSegment(vaultId) + '/service/test',
     );
     url.searchParams.set('key', this.key);
 
@@ -2649,7 +2649,7 @@ export class ScrapflyClient {
    * Returns the video as an ArrayBuffer (stream from server).
    */
   async cloudBrowserVideo(runId: string): Promise<{ data: ArrayBuffer; filename: string }> {
-    const url = new URL(this.cloudBrowserApiHost + '/run/' + encodeURIComponent(runId) + '/video');
+    const url = new URL(this.cloudBrowserApiHost + '/run/' + ScrapflyClient.idSegment(runId) + '/video');
     url.searchParams.set('key', this.key);
 
     const response = await this.fetch({
@@ -2672,19 +2672,11 @@ export class ScrapflyClient {
    * 'disabled'), `metadata`, `video_url`, and `retry_after_ms`.
    */
   async cloudBrowserPlayback(runId: string): Promise<Record<string, any>> {
-    const url = new URL(this.cloudBrowserApiHost + '/run/' + encodeURIComponent(runId) + '/playback');
-    url.searchParams.set('key', this.key);
-
-    const response = await this.fetch({
-      url: url.toString(),
-      method: 'GET',
-      headers: { 'user-agent': this.ua },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Playback get failed: ${response.status} ${await response.text()}`);
-    }
-    return await response.json() as Record<string, any>;
+    return await this.cloudBrowserJson<Record<string, any>>(
+      'GET',
+      '/run/' + ScrapflyClient.idSegment(runId) + '/playback',
+      'Playback get',
+    );
   }
 
   /**
@@ -2787,7 +2779,7 @@ export class ScrapflyClient {
 
   /** Return a schedule by id. Works across all kinds. */
   async getSchedule(id: string): Promise<Schedule> {
-    return await this.scheduleRequest('GET', `/schedules/${encodeURIComponent(id)}`) as Schedule;
+    return await this.scheduleRequest('GET', `/schedules/${ScrapflyClient.idSegment(id)}`) as Schedule;
   }
 
   /** List the schedules of the API key's project and environment, optionally filtered by kind/status. */
@@ -2815,7 +2807,7 @@ export class ScrapflyClient {
   async updateSchedule(id: string, request: UpdateScheduleRequest): Promise<Schedule> {
     return await this.scheduleRequest(
       'PATCH',
-      `/schedules/${encodeURIComponent(id)}`,
+      `/schedules/${ScrapflyClient.idSegment(id)}`,
       undefined,
       request as Record<string, unknown>,
     ) as Schedule;
@@ -2823,20 +2815,20 @@ export class ScrapflyClient {
 
   /** Cancel a schedule. Cancellation is terminal (returns no body). */
   async cancelSchedule(id: string): Promise<void> {
-    await this.scheduleRequest('DELETE', `/schedules/${encodeURIComponent(id)}`);
+    await this.scheduleRequest('DELETE', `/schedules/${ScrapflyClient.idSegment(id)}`);
   }
 
   async pauseSchedule(id: string): Promise<Schedule> {
     return await this.scheduleRequest(
       'POST',
-      `/schedules/${encodeURIComponent(id)}/pause`,
+      `/schedules/${ScrapflyClient.idSegment(id)}/pause`,
     ) as Schedule;
   }
 
   async resumeSchedule(id: string): Promise<Schedule> {
     return await this.scheduleRequest(
       'POST',
-      `/schedules/${encodeURIComponent(id)}/resume`,
+      `/schedules/${ScrapflyClient.idSegment(id)}/resume`,
     ) as Schedule;
   }
 
@@ -2844,7 +2836,7 @@ export class ScrapflyClient {
   async executeSchedule(id: string): Promise<Schedule> {
     return await this.scheduleRequest(
       'POST',
-      `/schedules/${encodeURIComponent(id)}/execute`,
+      `/schedules/${ScrapflyClient.idSegment(id)}/execute`,
     ) as Schedule;
   }
 

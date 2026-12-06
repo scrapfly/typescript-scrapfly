@@ -1113,7 +1113,6 @@ Deno.test('crawlRefresh: bad input rejected before any request', async () => {
   const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
     throw new Error('no request should be issued');
   });
-  await assertRejects(() => client.crawlRefreshNow(''), errors.ScrapflyCrawlerError);
   await assertRejects(() => client.crawlRefreshSettings('0198aaaa', {}), errors.ScrapflyCrawlerError);
   await assertRejects(
     () => client.crawlRefreshSettings('0198aaaa', { interval_seconds: 60 }),
