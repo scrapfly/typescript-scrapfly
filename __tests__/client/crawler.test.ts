@@ -18,6 +18,7 @@ import { Crawl } from '../../src/crawl.ts';
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
 import { responseFactory } from '../utils.ts';
+import { fetchRetry } from '../../src/utils.ts';
 import type { RequestOptions } from '../../src/utils.ts';
 
 // ----- crawl() -------------------------------------------------------------
@@ -201,40 +202,67 @@ const CRAWL_ERROR_ANSWERS = [
     body: '<html>Bad Gateway</html>',
     error: errors.ApiHttpServerError,
   },
+  {
+    name: 'a 5xx whose JSON is no error envelope',
+    status: 503,
+    body: { message: 'upstream timeout' },
+    error: errors.ApiHttpServerError,
+  },
 ];
 
-// Crawl calls sent once: each throws the error its non-2xx answer names.
+// Crawl calls, each with whether it sends a 5xx again: each throws the error its non-2xx answer names.
 const CRAWL_CALLS = [
   {
     name: 'crawl',
+    retried: false,
     call: (client: ScrapflyClient) => client.crawl(new CrawlerConfig({ url: 'https://web-scraping.dev' })),
   },
   {
     name: 'crawlPrompt',
+    retried: false,
     call: async (client: ScrapflyClient) => {
       for await (const _ of client.crawlPrompt(['abc-123'], 'question')) { /* drained by the throw */ }
     },
   },
-  { name: 'crawlPromptAnswer', call: (client: ScrapflyClient) => client.crawlPromptAnswer(['abc-123'], 'question') },
+  {
+    name: 'crawlPromptAnswer',
+    retried: false,
+    call: (client: ScrapflyClient) => client.crawlPromptAnswer(['abc-123'], 'question'),
+  },
   {
     name: 'crawlExtract',
+    retried: false,
     call: (client: ScrapflyClient) => client.crawlExtract(['abc-123'], 'products', { type: 'object' }),
   },
+  { name: 'crawlRefreshNow', retried: false, call: (client: ScrapflyClient) => client.crawlRefreshNow('abc-123') },
+  { name: 'crawlStatus', retried: true, call: (client: ScrapflyClient) => client.crawlStatus('abc-123') },
+  { name: 'crawlCancel', retried: true, call: (client: ScrapflyClient) => client.crawlCancel('abc-123') },
 ];
 
 for (const crawlCall of CRAWL_CALLS) {
   for (const answer of CRAWL_ERROR_ANSWERS) {
     Deno.test(`${crawlCall.name}: ${answer.name} throws ${answer.error.name}`, async () => {
       const client = new ScrapflyClient({ key: '__API_KEY__' });
-      const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> =>
-        typeof answer.body === 'string'
+      let sent = 0;
+      // The global fetch answers under the client's own fetchRetry, its tries kept and its delay dropped.
+      const fetchStub = stub(globalThis, 'fetch', async (): Promise<Response> => {
+        sent++;
+        return typeof answer.body === 'string'
           ? new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'text/html' } })
-          : responseFactory(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } }));
+          : responseFactory(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
+      });
+      const retryStub = stub(
+        client,
+        'fetch',
+        (config: RequestOptions, retries?: number) => fetchRetry(config, retries, 0),
+      );
       try {
         const error = await assertRejects(() => crawlCall.call(client), answer.error);
         assertEquals(error.constructor, answer.error);
         assertEquals((error as errors.ScrapflyError).args.http_status_code, answer.status);
+        assertEquals(sent, crawlCall.retried && answer.status >= 500 ? 3 : 1);
       } finally {
+        retryStub.restore();
         fetchStub.restore();
       }
     });
@@ -673,26 +701,6 @@ Deno.test('crawlCancel: POST /crawl/{uuid}/cancel returns true on success', asyn
   });
   const ok = await client.crawlCancel('abc-123');
   assertEquals(ok, true);
-  fetchStub.restore();
-});
-
-Deno.test('crawlCancel: error envelope throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'x',
-        http_code: 422,
-        code: 'ERR::CRAWLER::ALREADY_FINISHED',
-        message: 'Cannot cancel finished crawler',
-      },
-      { status: 422, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    () => client.crawlCancel('abc-123'),
-    errors.ScrapflyCrawlerError,
-  );
   fetchStub.restore();
 });
 
@@ -1183,36 +1191,25 @@ Deno.test('crawlRefreshNow: POSTs to /crawl/{uuid}/refresh', async () => {
   fetchStub.restore();
 });
 
-for (const failure of ['502', 'connection reset']) {
-  Deno.test(`crawlRefreshNow: does not retry after ${failure}`, async () => {
-    const client = new ScrapflyClient({ key: '__API_KEY__' });
-    let calls = 0;
-    // Keep the real SDK fetch helper: stubbing client.fetch would hide retries.
-    const fetchStub = stub(globalThis, 'fetch', async (input): Promise<Response> => {
-      assert(input instanceof Request);
-      assertEquals(input.method, 'POST');
-      assertEquals(new URL(input.url).pathname, '/crawl/0198aaaa/refresh');
-      calls++;
-      if (calls === 1) {
-        if (failure === 'connection reset') throw new TypeError('connection reset');
-        return new Response('upstream response lost', { status: 502 });
-      }
-      return responseFactory(REFRESH_ENVELOPE, { status: 202 });
-    });
-    try {
-      let error: unknown;
-      try {
-        await client.crawlRefreshNow('0198aaaa');
-      } catch (e) {
-        error = e;
-      }
-      assertEquals(calls, 1, 'a refresh must issue exactly one billable POST');
-      assert(error instanceof Error, 'the caller must receive the failed attempt');
-    } finally {
-      fetchStub.restore();
-    }
+Deno.test('crawlRefreshNow: does not retry after a connection reset', async () => {
+  const client = new ScrapflyClient({ key: '__API_KEY__' });
+  let calls = 0;
+  // Keep the real SDK fetch helper: stubbing client.fetch would hide retries.
+  const fetchStub = stub(globalThis, 'fetch', async (input): Promise<Response> => {
+    assert(input instanceof Request);
+    assertEquals(input.method, 'POST');
+    assertEquals(new URL(input.url).pathname, '/crawl/0198aaaa/refresh');
+    calls++;
+    if (calls === 1) throw new TypeError('connection reset');
+    return responseFactory(REFRESH_ENVELOPE, { status: 202 });
   });
-}
+  try {
+    await assertRejects(() => client.crawlRefreshNow('0198aaaa'), TypeError, 'connection reset');
+    assertEquals(calls, 1, 'a refresh must issue exactly one billable POST');
+  } finally {
+    fetchStub.restore();
+  }
+});
 
 Deno.test('crawlRefreshSettings: PATCHes only the fields passed', async () => {
   const client = new ScrapflyClient({ key: '__API_KEY__' });
@@ -1264,23 +1261,6 @@ Deno.test('crawlRefreshHistory: GETs the timeline newest last', async () => {
   assertEquals(history.map((e) => e.generation), [1, 2]);
   assertEquals(refreshChanged(history[0]), 0);
   assertEquals(history[0].unchanged, 412);
-  fetchStub.restore();
-});
-
-Deno.test('crawlRefresh: error envelope throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'e1',
-        code: 'ERR::CRAWLER::REFRESH_IN_PROGRESS',
-        message: 'A refresh is already running',
-        http_code: 409,
-      },
-      { status: 409, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(() => client.crawlRefreshNow('0198aaaa'), errors.ScrapflyCrawlerError);
   fetchStub.restore();
 });
 

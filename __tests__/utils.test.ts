@@ -1,4 +1,5 @@
 import { urlsafe_b64encode, fetchRetry } from '../src/utils.ts';
+import { ApiHttpServerError } from '../src/errors.ts';
 import { assertEquals, assertRejects } from "jsr:@std/assert";
 import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
 
@@ -83,14 +84,14 @@ Deno.test('fetchRetry: fails after max retries', async () => {
     return new Response('Internal Server Error', { status: 500 });
   });
 
-  await assertRejects(
+  const error = await assertRejects(
     async () => {
       await fetchRetry({"url": "https://scrapfly.io/"}, 3);
     },
-    Error,
+    ApiHttpServerError,
     'Fetch failed with status: 500'
   );
-  
+  assertEquals(error.args.http_status_code, 500);
   assertEquals(callCount, 3);
 
   fetchStub.restore();

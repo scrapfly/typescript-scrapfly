@@ -33,6 +33,11 @@
 
 ### Fixed
 
+- A call sent again on a 5xx throws `ApiHttpServerError` with the status once its tries are spent: it threw a plain
+  `Error`, which `ApiHttpServerError` extends. The crawl reads (`crawlStatus`, `crawlCancel` and the others) are among
+  them. Not a breaking change: a `catch` of `Error` still catches it.
+- `crawlRefreshNow` throws the typed error of a 4xx or 5xx answer, as `crawl` does: a body that is not JSON threw a
+  `SyntaxError`, and a JSON 5xx with no error envelope was returned as the refresh state. Not a breaking change.
 - From the JSR package on Node.js and Bun, `saveScreenshot` makes its directory and writes the image,
   `CrawlerArtifact.save` writes its file, and `cloudBrowserExtensionUpload` reads its file.
 - `cloudBrowserSessionStop`, `cloudBrowserExtensionGet`, `cloudBrowserExtensionDelete`, `cloudBrowserVideo` and

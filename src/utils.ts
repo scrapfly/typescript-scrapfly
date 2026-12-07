@@ -1,3 +1,4 @@
+import { ApiHttpServerError } from './errors.ts';
 import { log } from './logger.ts';
 import type { Rec } from './types.ts';
 
@@ -71,7 +72,9 @@ export async function fetchRetry(
       // itself: it carries the typed error.
       if (response.status >= 500 && response.status < 600 && retries > 1) {
         const _text = await response.text(); // consume response to prevent leak
-        lastError = new Error(`Fetch failed with status: ${response.status}`);
+        lastError = new ApiHttpServerError(`Fetch failed with status: ${response.status}`, {
+          http_status_code: response.status,
+        });
         if (attempt < retries) {
           log.debug(`request failed ${response.status} (${_text}): retry ${attempt}/${retries} after ${retryDelay}ms`);
           await new Promise((resolve) => setTimeout(resolve, retryDelay));

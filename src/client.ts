@@ -1046,6 +1046,13 @@ export class ScrapflyClient {
     throw new ApiHttpError(message, { http_status_code: httpCode, code, api_response: data });
   }
 
+  /** Throw the typed error of a crawler answer that is not a 2xx, its body JSON or not: see `throwCrawlerError`. */
+  private async throwIfCrawlerFailure(response: Response): Promise<void> {
+    if (response.ok) return;
+    const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
+    this.throwCrawlerError(response, data);
+  }
+
   /**
    * Schedule a new crawler job.
    *
@@ -1094,10 +1101,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
-    if (!response.ok) {
-      const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
-      this.throwCrawlerError(response, data);
-    }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);
@@ -1500,6 +1504,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);
@@ -1728,10 +1733,7 @@ export class ScrapflyClient {
       1,
     );
 
-    if (!response.ok) {
-      const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
-      this.throwCrawlerError(response, data);
-    }
+    await this.throwIfCrawlerFailure(response);
     if (response.body === null) {
       throw new errors.ScrapflyCrawlerError('prompt response carried no body');
     }
@@ -1824,10 +1826,7 @@ export class ScrapflyClient {
       1,
     );
 
-    if (!response.ok) {
-      const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
-      this.throwCrawlerError(response, data);
-    }
+    await this.throwIfCrawlerFailure(response);
     return (await response.json()) as Rec<any>;
   }
 
