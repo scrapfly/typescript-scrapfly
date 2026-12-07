@@ -1024,8 +1024,8 @@ export class ScrapflyClient {
    *
    * The crawler endpoints (status, urls, contents, artifact, cancel) return either
    * a clean JSON body on success or an error envelope `{error_id, http_code, message, ...}`.
-   * Use this to map the envelope to one of `BadApiKeyError` / `ScrapflyCrawlerError` /
-   * `ApiHttpClientError`.
+   * Use this to map the envelope to one of `BadApiKeyError` / `TooManyRequests` /
+   * `ScrapflyCrawlerError` / `ApiHttpServerError` (a 5xx) / `ApiHttpClientError`.
    */
   private throwCrawlerError(response: Response, data: Rec<any>): never {
     const httpCode = data.http_code ?? response.status;
@@ -1042,14 +1042,15 @@ export class ScrapflyClient {
     if (typeof code === 'string' && code.includes('::CRAWLER::')) {
       throw new errors.ScrapflyCrawlerError(message, { http_status_code: httpCode, code, api_response: data });
     }
-    throw new errors.ApiHttpClientError(message, { http_status_code: httpCode, code, api_response: data });
+    const ApiHttpError = httpCode >= 500 ? errors.ApiHttpServerError : errors.ApiHttpClientError;
+    throw new ApiHttpError(message, { http_status_code: httpCode, code, api_response: data });
   }
 
   /**
    * Schedule a new crawler job.
    *
    * `POST /crawl` — returns `{crawler_uuid, status}` on success. On failure throws
-   * `ScrapflyCrawlerError`, `BadApiKeyError`, or `ApiHttpClientError`. It is sent once.
+   * `ScrapflyCrawlerError`, `BadApiKeyError`, `ApiHttpServerError` for a 5xx, or `ApiHttpClientError`. It is sent once.
    */
   async crawl(config: CrawlerConfig): Promise<{ crawler_uuid: string; status: string }> {
     log.debug('crawling', { url: config.url });

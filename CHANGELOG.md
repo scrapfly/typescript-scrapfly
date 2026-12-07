@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Breaking changes (TypeScript only)
+
+- **A Crawler API call sent once throws `ApiHttpServerError` for a 5xx answer that names no crawler error.** It threw
+  `ApiHttpClientError`, the 4xx error, which is not its parent class: both extend `HttpError`. The calls are `crawl`,
+  `crawlPrompt`, `crawlPromptAnswer` and `crawlExtract`.
+  To do: where you caught `ApiHttpClientError` around one of them to handle a 5xx, catch `ApiHttpServerError`, or
+  `HttpError` for both.
+
 ### Added
 
 - `cloudBrowserSession(sessionId)`: one running Cloud Browser session of the key's project and environment, with its
@@ -16,7 +24,7 @@
   stop that went through answers 404 when it is sent again.
 - `crawl(config)` sends the crawl create once: a 5xx or a network error is thrown at once, not retried, since a replay
   starts a second crawl of the same seed. A 5xx whose body names a crawler error is thrown as that
-  `ScrapflyCrawlerError`; any other 5xx, a body that is not JSON included, as an `ApiHttpClientError` with its status.
+  `ScrapflyCrawlerError`; any other 5xx, a body that is not JSON included, as an `ApiHttpServerError` with its status.
 - The npm package and the JSR package accept a range of each dependency, from the version they pinned:
   `cheerio` `^1.0.0-rc.12`, `@msgpack/msgpack` `^3.0.0` and `@std/path` `^1.0.1`. The npm package declares Node.js 22
   or newer (`engines`) and carries this changelog.

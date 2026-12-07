@@ -80,7 +80,7 @@ const CRAWL_CREATE_FAILURES = [
   {
     name: 'a bad gateway page',
     answer: () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
-    error: errors.ApiHttpClientError,
+    error: errors.ApiHttpServerError,
     status: 502,
   },
   {
@@ -158,40 +158,88 @@ Deno.test('crawl: API returns crawler_uuid (canonical) is preferred over uuid', 
   fetchStub.restore();
 });
 
-Deno.test('crawl: 401 throws BadApiKeyError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      { error_id: 'x', http_code: 401, message: 'Invalid API key' },
-      { status: 401, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    () => client.crawl(new CrawlerConfig({ url: 'https://web-scraping.dev' })),
-    errors.BadApiKeyError,
-  );
-  fetchStub.restore();
-});
+// The error answers of the crawl calls: a status and its body, JSON or an HTML page, and the error the caller receives.
+const CRAWL_ERROR_ANSWERS = [
+  {
+    name: 'a bad key',
+    status: 401,
+    body: { error_id: 'x', http_code: 401, message: 'Invalid API key' },
+    error: errors.BadApiKeyError,
+  },
+  {
+    name: 'a rate limit',
+    status: 429,
+    body: { error_id: 'x', http_code: 429, message: 'Too many requests' },
+    error: errors.TooManyRequests,
+  },
+  {
+    name: 'a crawler error',
+    status: 422,
+    body: {
+      error_id: 'x',
+      http_code: 422,
+      code: 'ERR::CRAWLER::HIGH_FAILURE_RATE',
+      message: 'Crawler stopped: high failure rate',
+    },
+    error: errors.ScrapflyCrawlerError,
+  },
+  {
+    name: 'a 4xx that is not a crawler error',
+    status: 404,
+    body: { error_id: 'x', http_code: 404, code: 'ERR::API::NOT_FOUND', message: 'Not found' },
+    error: errors.ApiHttpClientError,
+  },
+  {
+    name: 'a 5xx that is not a crawler error',
+    status: 500,
+    body: { error_id: 'x', http_code: 500, code: 'ERR::API::INTERNAL_ERROR', message: 'Internal error' },
+    error: errors.ApiHttpServerError,
+  },
+  {
+    name: 'a 5xx whose body is not JSON',
+    status: 502,
+    body: '<html>Bad Gateway</html>',
+    error: errors.ApiHttpServerError,
+  },
+];
 
-Deno.test('crawl: ERR::CRAWLER::* throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'x',
-        http_code: 422,
-        code: 'ERR::CRAWLER::HIGH_FAILURE_RATE',
-        message: 'Crawler stopped: high failure rate',
-      },
-      { status: 422, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    () => client.crawl(new CrawlerConfig({ url: 'https://web-scraping.dev' })),
-    errors.ScrapflyCrawlerError,
-  );
-  fetchStub.restore();
-});
+// Crawl calls sent once: each throws the error its non-2xx answer names.
+const CRAWL_CALLS = [
+  {
+    name: 'crawl',
+    call: (client: ScrapflyClient) => client.crawl(new CrawlerConfig({ url: 'https://web-scraping.dev' })),
+  },
+  {
+    name: 'crawlPrompt',
+    call: async (client: ScrapflyClient) => {
+      for await (const _ of client.crawlPrompt(['abc-123'], 'question')) { /* drained by the throw */ }
+    },
+  },
+  { name: 'crawlPromptAnswer', call: (client: ScrapflyClient) => client.crawlPromptAnswer(['abc-123'], 'question') },
+  {
+    name: 'crawlExtract',
+    call: (client: ScrapflyClient) => client.crawlExtract(['abc-123'], 'products', { type: 'object' }),
+  },
+];
+
+for (const crawlCall of CRAWL_CALLS) {
+  for (const answer of CRAWL_ERROR_ANSWERS) {
+    Deno.test(`${crawlCall.name}: ${answer.name} throws ${answer.error.name}`, async () => {
+      const client = new ScrapflyClient({ key: '__API_KEY__' });
+      const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> =>
+        typeof answer.body === 'string'
+          ? new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'text/html' } })
+          : responseFactory(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } }));
+      try {
+        const error = await assertRejects(() => crawlCall.call(client), answer.error);
+        assertEquals(error.constructor, answer.error);
+        assertEquals((error as errors.ScrapflyError).args.http_status_code, answer.status);
+      } finally {
+        fetchStub.restore();
+      }
+    });
+  }
+}
 
 // ----- crawlStatus() -------------------------------------------------------
 
@@ -887,23 +935,6 @@ Deno.test('crawlPrompt: an error frame throws mid-stream', async () => {
   fetchStub.restore();
 });
 
-Deno.test('crawlPrompt: an error status throws before streaming', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      { error_id: 'x', http_code: 403, code: 'ERR::CRAWLER::SEARCH_DISABLED_BY_COMPLIANCE', message: 'nope' },
-      { status: 403, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    async () => {
-      for await (const _ of client.crawlPrompt(['0198aaaa'], 'hi')) { /* drained by the throw */ }
-    },
-    errors.ScrapflyCrawlerError,
-  );
-  fetchStub.restore();
-});
-
 // ----- Crawl wrapper delegation -------------------------------------------
 
 Deno.test('Crawl: search and prompt delegate to the collection endpoints', async () => {
@@ -1415,23 +1446,6 @@ Deno.test('crawlExtract: sends the schema and returns typed data', async () => {
 
   assertEquals(result.data.products[0].price, 9.99);
   assertEquals(result.search.completeness, 'exact');
-  fetchStub.restore();
-});
-
-Deno.test('crawlExtract: ERR::CRAWLER::* error throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (): Promise<Response> => {
-    return responseFactory(
-      { code: 'ERR::CRAWLER::CONFIG_ERROR', message: 'A non-empty schema must be given', http_code: 400 },
-      { status: 400, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-
-  await assertRejects(
-    () => client.crawlExtract(['0198aaaa'], 'products', { type: 'object' }),
-    errors.ScrapflyCrawlerError,
-    'schema',
-  );
   fetchStub.restore();
 });
 
