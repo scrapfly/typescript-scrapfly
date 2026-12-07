@@ -1049,7 +1049,7 @@ export class ScrapflyClient {
    * Schedule a new crawler job.
    *
    * `POST /crawl` — returns `{crawler_uuid, status}` on success. On failure throws
-   * `ScrapflyCrawlerError`, `BadApiKeyError`, or `ApiHttpClientError`.
+   * `ScrapflyCrawlerError`, `BadApiKeyError`, or `ApiHttpClientError`. It is sent once.
    */
   async crawl(config: CrawlerConfig): Promise<{ crawler_uuid: string; status: string }> {
     log.debug('crawling', { url: config.url });
@@ -1068,44 +1068,34 @@ export class ScrapflyClient {
       const urlList: string[] | undefined = Array.isArray(params.url_list) && params.url_list.length > 0
         ? (params.url_list as string[])
         : undefined;
+      const headers: Rec<string> = {
+        'user-agent': this.ua,
+        'accept-encoding': 'gzip, deflate, br',
+        accept: 'application/json',
+      };
+      let body: string | FormData;
       if (urlList !== undefined) {
-        // Strip url_list from the JSON config — the URLs go through the
-        // 'urls' multipart part instead, which the API gateway streams
-        // straight through to the scraping backend.
+        // The URLs go in the 'urls' part, not in the JSON config.
         delete params.url_list;
         const form = new FormData();
         const configBlob = new Blob([JSON.stringify(params)], { type: 'application/json' });
         form.append('config', configBlob, 'config.json');
         const urlsBlob = new Blob([urlList.join('\n')], { type: 'text/plain' });
         form.append('urls', urlsBlob, 'urls.txt');
-        response = await this.fetch({
-          url: url.toString(),
-          method: 'POST',
-          headers: {
-            'user-agent': this.ua,
-            // Intentionally omit content-type — fetch fills in the
-            // multipart boundary itself when given a FormData body.
-            'accept-encoding': 'gzip, deflate, br',
-            accept: 'application/json',
-          },
-          body: form,
-        });
+        // No content-type: fetch sets the multipart boundary itself for a FormData body.
+        body = form;
       } else {
-        response = await this.fetch({
-          url: url.toString(),
-          method: 'POST',
-          headers: {
-            'user-agent': this.ua,
-            'content-type': 'application/json',
-            'accept-encoding': 'gzip, deflate, br',
-            accept: 'application/json',
-          },
-          body: JSON.stringify(params),
-        });
+        headers['content-type'] = 'application/json';
+        body = JSON.stringify(params);
       }
+      response = await this.fetch({ url: url.toString(), method: 'POST', headers, body }, 1);
     } catch (e) {
       log.error('error', e);
       throw e;
+    }
+    if (!response.ok) {
+      const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
+      this.throwCrawlerError(response, data);
     }
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {

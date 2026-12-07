@@ -49,6 +49,102 @@ Deno.test('crawl: POST /crawl with JSON body, returns uuid', async () => {
   fetchStub.restore();
 });
 
+// The two bodies of a crawl create: the configuration as JSON, or a url_list as a multipart upload.
+const CRAWL_CREATES = [
+  {
+    name: 'json',
+    build: () => new CrawlerConfig({ url: 'https://web-scraping.dev/products' }),
+    assertSent: (request: RequestOptions) => {
+      assertEquals(request.headers['content-type'], 'application/json');
+      assertEquals(JSON.parse(request.body as string).url, 'https://web-scraping.dev/products');
+    },
+  },
+  {
+    name: 'url list',
+    build: () =>
+      new CrawlerConfig({ url_list: ['https://web-scraping.dev/product/1', 'https://web-scraping.dev/product/2'] }),
+    assertSent: async (request: RequestOptions) => {
+      assert(!('content-type' in request.headers), 'fetch sets the multipart content-type and its boundary');
+      const form = request.body as FormData;
+      assertEquals('url_list' in JSON.parse(await (form.get('config') as Blob).text()), false);
+      assertEquals(
+        await (form.get('urls') as Blob).text(),
+        'https://web-scraping.dev/product/1\nhttps://web-scraping.dev/product/2',
+      );
+    },
+  },
+];
+
+// The failures a crawl create meets, each with the answer of the global fetch and the error the caller receives.
+const CRAWL_CREATE_FAILURES = [
+  {
+    name: 'a bad gateway page',
+    answer: () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
+    error: errors.ApiHttpClientError,
+    status: 502,
+  },
+  {
+    name: 'a crawler error relayed with a 500',
+    answer: () =>
+      responseFactory(
+        { error: 'engine failed', code: 'ERR::CRAWLER::INTERNAL' },
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      ),
+    error: errors.ScrapflyCrawlerError,
+    status: 500,
+  },
+  {
+    name: 'a dropped connection',
+    answer: (): Response => {
+      throw new TypeError('connection reset');
+    },
+    error: TypeError,
+    status: undefined,
+  },
+];
+
+for (const create of CRAWL_CREATES) {
+  Deno.test(`crawl: a ${create.name} create sends its body`, async () => {
+    const client = new ScrapflyClient({ key: '__API_KEY__' });
+    const sent: RequestOptions[] = [];
+    const fetchStub = stub(client, 'fetch', async (request: RequestOptions): Promise<Response> => {
+      sent.push(request);
+      return responseFactory({ crawler_uuid: 'abc-123', status: 'PENDING' }, {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    try {
+      await client.crawl(create.build());
+      assertEquals(sent.length, 1);
+      await create.assertSent(sent[0]);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+
+  for (const failure of CRAWL_CREATE_FAILURES) {
+    Deno.test(`crawl: a ${create.name} create is sent once after ${failure.name}`, async () => {
+      const client = new ScrapflyClient({ key: '__API_KEY__' });
+      let sent = 0;
+      // The global fetch, under the client's fetchRetry: the retries it makes are counted.
+      const fetchStub = stub(globalThis, 'fetch', async (): Promise<Response> => {
+        sent++;
+        return failure.answer();
+      });
+
+      try {
+        const error = await assertRejects(() => client.crawl(create.build()), failure.error);
+        assertEquals((error as errors.ScrapflyError).args?.http_status_code, failure.status);
+        assertEquals(sent, 1);
+      } finally {
+        fetchStub.restore();
+      }
+    });
+  }
+}
+
 Deno.test('crawl: API returns crawler_uuid (canonical) is preferred over uuid', async () => {
   const client = new ScrapflyClient({ key: '__API_KEY__' });
   const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
