@@ -53,7 +53,7 @@ jobs:
       - uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: v1.x
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ matrix.node }}
       - if: matrix.dependencies == 'lowest'
@@ -94,7 +94,7 @@ jobs:
       - uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: v1.x
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
       - run: deno task build-npm
