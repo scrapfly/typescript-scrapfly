@@ -27,7 +27,7 @@ jobs:
           deno-version: v1.x
 
       - name: Setup Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
 
@@ -56,7 +56,7 @@ jobs:
 
     steps:
       - name: Setup Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
