@@ -4,9 +4,8 @@ import type { Rec } from './types.ts';
 
 const BASE64_CHUNK_BYTES = 0x8000;
 
-export function urlsafe_b64encode(data: string): string {
-  const encoder = new TextEncoder();
-  const encoded = encoder.encode(data);
+export function b64encode(data: string): string {
+  const encoded = new TextEncoder().encode(data);
   let binary = '';
 
   // Encoded in chunks of BASE64_CHUNK_BYTES bytes.
@@ -14,7 +13,11 @@ export function urlsafe_b64encode(data: string): string {
     binary += String.fromCharCode(...encoded.subarray(offset, offset + BASE64_CHUNK_BYTES));
   }
 
-  const base64 = btoa(binary)
+  return btoa(binary);
+}
+
+export function urlsafe_b64encode(data: string): string {
+  const base64 = b64encode(data)
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');

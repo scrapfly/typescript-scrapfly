@@ -12,6 +12,9 @@
 
 ### Added
 
+- `BrowserConfig({ basic_auth: true })` sends the Cloud Browser API key in an `Authorization: Basic` header instead of
+  the `api_key` query parameter: `cloudBrowserHeaders(config)` (or `config.websocketHeaders(apiKey)`) returns the header, and
+  `cloudBrowser(config)` (or `config.websocketUrl(apiKey)`) a URL without the key.
 - `cloudBrowserSession(sessionId)`: one running Cloud Browser session of the key's project and environment, with its
   `run_id`, as a `CloudBrowserSession`.
 - `cloudBrowserRunInfo(runId)`: a Cloud Browser run's state, its time and bandwidth, and the API credits it costs, as a

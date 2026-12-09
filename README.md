@@ -128,6 +128,27 @@ if (err instanceof errors.ScrapflyUnblockerError) {
 }
 ```
 
+### Cloud Browser key in an Authorization header
+
+The API key goes in the `api_key` query parameter of the WebSocket URL by default. With `basic_auth: true`, it goes in
+an `Authorization: Basic` header instead, and the URL carries no key:
+
+```javascript
+import { chromium } from 'playwright';
+import { BrowserConfig, ScrapflyClient } from 'scrapfly-sdk';
+
+const client = new ScrapflyClient({ key: '__API_KEY__' });
+const config = new BrowserConfig({ basic_auth: true });
+
+const browser = await chromium.connectOverCDP(client.cloudBrowser(config), {
+    headers: client.cloudBrowserHeaders(config),
+});
+const page = await browser.newPage();
+await page.goto('https://web-scraping.dev/products');
+```
+
+With Puppeteer: `puppeteer.connect({ browserWSEndpoint: client.cloudBrowser(config), headers: client.cloudBrowserHeaders(config) })`.
+
 ## Debugging
 
 To enable debug logs set Scrapfly's log level to `"DEBUG"`:

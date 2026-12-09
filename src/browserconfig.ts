@@ -1,3 +1,4 @@
+import { b64encode } from './utils.ts';
 /** Proxy pool to use for the Cloud Browser session. */
 export enum ProxyPool {
   /** Datacenter proxies — fast and cheap; best for non-protected targets. */
@@ -143,6 +144,11 @@ export type BrowserConfigOptions = {
    * See https://scrapfly.io/docs/cloud-browser-api/file-downloads#large-downloads
    */
   downloads_stream?: boolean;
+  /**
+   * Send the API key in an `Authorization: Basic` header ({@link BrowserConfig.websocketHeaders})
+   * instead of the `api_key` query parameter.
+   */
+  basic_auth?: boolean;
 };
 
 /**
@@ -220,6 +226,8 @@ export class BrowserConfig {
   hitl_allowed_networks?: string;
   /** See {@link BrowserConfigOptions.downloads_stream}. */
   downloads_stream?: boolean;
+  /** See {@link BrowserConfigOptions.basic_auth}. */
+  basic_auth?: boolean;
 
   /**
    * @param options Session options. See {@link BrowserConfigOptions}.
@@ -276,6 +284,7 @@ export class BrowserConfig {
       this.hitl_allowed_networks = options.hitl_allowed_networks || undefined;
     }
     this.downloads_stream = options.downloads_stream;
+    this.basic_auth = options.basic_auth;
   }
 
   /**
@@ -315,17 +324,31 @@ export class BrowserConfig {
   }
 
   /**
+   * Build the headers of the WebSocket handshake: with `basic_auth`, an
+   * `Authorization: Basic` header holding base64(`<apiKey>:`); otherwise none.
+   * Pass them as Puppeteer's `connect({ headers })` or Playwright's
+   * `connectOverCDP(url, { headers })`.
+   *
+   * @param apiKey Scrapfly API key.
+   */
+  websocketHeaders(apiKey: string): Record<string, string> {
+    if (!this.basic_auth) return {};
+    return { Authorization: `Basic ${b64encode(`${apiKey}:`)}` };
+  }
+
+  /**
    * Build the WebSocket URL clients use to connect to the Cloud Browser
    * session (compatible with Puppeteer `browserWSEndpoint` and the
    * Playwright `connectOverCDP` API).
    *
    * @param apiKey Scrapfly API key.
    * @param host Optional override for the Cloud Browser host (defaults to `wss://browser.scrapfly.io`).
-   * @returns A fully-qualified `wss://…` URL with all options encoded as query parameters.
+   * @returns A fully-qualified `wss://…` URL with all options encoded as query parameters,
+   *   and the API key unless `basic_auth` is set.
    */
   websocketUrl(apiKey: string, host?: string): string {
     const params = new URLSearchParams();
-    params.set('api_key', apiKey);
+    if (!this.basic_auth) params.set('api_key', apiKey);
 
     if (this.proxy_pool !== undefined) params.set('proxy_pool', this.proxy_pool);
     if (this.os !== undefined) params.set('os', this.os);

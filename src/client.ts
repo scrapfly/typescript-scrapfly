@@ -1845,6 +1845,16 @@ export class ScrapflyClient {
   }
 
   /**
+   * Get the headers of the Cloud Browser WebSocket handshake: with
+   * `basic_auth`, the `Authorization: Basic` header carrying this client's
+   * API key; otherwise none.
+   */
+  cloudBrowserHeaders(config?: BrowserConfig): Record<string, string> {
+    const browserConfig = config || new BrowserConfig();
+    return browserConfig.websocketHeaders(this.key);
+  }
+
+  /**
    * Return the deterministic project salt for this client's api_key. Matches
    * the `X-Browser-Project-Salt` response header returned on VNC-enabled
    * Cloud Browser upgrades, where the salt is also the VNC password prefix.
