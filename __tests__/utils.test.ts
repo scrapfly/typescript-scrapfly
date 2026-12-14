@@ -111,6 +111,29 @@ Deno.test('fetchRetry: fails due to timeout', async () => {
     'The signal has been aborted'
   );
 }); */
+for (const name of ['AbortError', 'TimeoutError']) {
+  for (const includeUrl of [false, true]) {
+    Deno.test(`fetchRetry: ${name} redaction in ${includeUrl ? 'message and stack' : 'stack only'}`, async () => {
+      const url = 'https://httpbin.dev/get?key=test-key&url=x';
+      const masked = 'https://httpbin.dev/get?key=REDACTED&url=x';
+      const failure = new DOMException(includeUrl ? url : 'Aborted', name);
+      failure.stack = `${name}: ${failure.message}\n    at fetch (${url})`;
+      const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(failure));
+
+      try {
+        const error = await assertRejects(() => fetchRetry({ url }, name === 'AbortError' ? 3 : 1, 0), DOMException);
+
+        assertEquals(error.name, name);
+        assertEquals(error.message, includeUrl ? masked : 'Aborted');
+        assertEquals(error.stack, `${name}: ${error.message}\n    at fetch (${masked})`);
+        assertEquals(fetchStub.calls.length, 1);
+      } finally {
+        fetchStub.restore();
+      }
+    });
+  }
+}
+
 Deno.test('fetchRetry: a transport error does not print the key', async () => {
   // The stub fails as Deno's fetch does, with the URL in the message and in a stack already formatted.
   const url = 'https://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';

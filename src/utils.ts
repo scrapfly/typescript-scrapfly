@@ -38,14 +38,23 @@ export type RequestOptions = {
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
 
-/**
- * Mask the API key in a fetch error, in place: Deno prints the request URL,
- * query and key included, in the message and in the stack it captured.
- */
-function maskKey(error: unknown): void {
-  if (!(error instanceof Error)) return;
-  error.message = error.message.replace(KEY_IN_URL, 'REDACTED');
-  if (error.stack !== undefined) error.stack = error.stack.replace(KEY_IN_URL, 'REDACTED');
+/** Redact API keys in the fetch error's message and stack. */
+function maskKey(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const message = error.message.replace(KEY_IN_URL, 'REDACTED');
+  const stack = error.stack?.replace(KEY_IN_URL, 'REDACTED');
+  if (message === error.message && stack === error.stack) return error;
+
+  if (error instanceof DOMException) {
+    const masked = new DOMException(message, error.name);
+    if (stack !== undefined) {
+      Object.defineProperty(masked, 'stack', { value: stack, writable: true, configurable: true });
+    }
+    return masked;
+  }
+  error.message = message;
+  if (stack !== undefined) error.stack = stack;
+  return error;
 }
 
 export async function fetchRetry(
@@ -85,8 +94,8 @@ export async function fetchRetry(
       } else {
         return response;
       }
-    } catch (error) {
-      maskKey(error);
+    } catch (cause) {
+      const error = maskKey(cause);
       lastError = error;
 
       // AbortError should never be retried: it means the caller explicitly
