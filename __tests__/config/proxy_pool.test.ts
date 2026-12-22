@@ -84,10 +84,9 @@ Deno.test('proxy pools: a screenshot without a pool leaves the API defaults', ()
   assertEquals('proxy_pool' in config.toApiParams({ key: '1234' }), false);
 });
 
-// The answer names the pool the way the account reads it, in the config echo and in context.proxy alike: a legacy
-// public_residential_pool order with asp=true reads unblocker_ultra. It carries no unblocker_tier: type-checked by
-// deno test, the expect-error goes unused (and fails to compile) the day ConfigData declares one again.
-Deno.test('proxy pools: the answer names the pool, with no unblocker_tier', async () => {
+// ScrapeResult keeps config.proxy_pool and context.proxy.pool as sent, and ConfigData declares no unblocker_tier:
+// type-checked by deno test, the expect-error goes unused (and fails to compile) the day ConfigData declares one again.
+Deno.test('proxy pools: ScrapeResult keeps the proxy pool, with no unblocker_tier', async () => {
   const response = JSON.parse(await Deno.readTextFile('__tests__/data/response_html_success.json'));
   response.config.proxy_pool = 'unblocker_ultra';
   response.config.asp = true;

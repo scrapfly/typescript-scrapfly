@@ -17,7 +17,7 @@ export type ConfigData = {
   debug: boolean;
   raise_on_upstream_error: boolean;
   cache_ttl: number;
-  /** The proxy pool the request ran on. */
+  /** The proxy pool of the request, may be absent. */
   proxy_pool: string;
   session?: string;
   tags: Set<string>;
@@ -75,7 +75,7 @@ export type ContextData = {
     country: string;
     identity: string;
     network: string;
-    /** The proxy pool the request ran on. */
+    /** May be absent: read the proxy pool from `config.proxy_pool`. */
     pool: string;
   };
   redirects: Array<string>;
