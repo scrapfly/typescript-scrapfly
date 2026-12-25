@@ -149,6 +149,21 @@ await page.goto('https://web-scraping.dev/products');
 
 With Puppeteer: `puppeteer.connect({ browserWSEndpoint: client.cloudBrowser(config), headers: client.cloudBrowserHeaders(config) })`.
 
+## Retries
+
+A request that fails before its connection opens (the name does not resolve, the connection is refused) is sent again,
+up to 3 times in all, but for the calls sent once, below.
+
+- Reads (`account()`, the status and the content of a crawl, the lists, the monitoring) and `crawlCancel()` are sent
+  again after a 5xx answer or a dropped connection too.
+- `scrape()`, `scrapeBatch()`, `screenshot()`, `extract()`, `classify()`, `crawlSearch()`,
+  `cloudBrowserVaultServiceTest()` and every other call that creates, changes or deletes something are not: the API may
+  have done the work, and a second send could do it and charge it again. A 5xx answer throws `ApiHttpServerError`, with
+  the API's answer in `args.api_response`. Send the call again yourself where a second one does no harm.
+- `crawl()`, `crawlRefreshNow()`, `crawlPrompt()`, `crawlPromptAnswer()`, `crawlExtract()`, `cloudBrowserUnblock()`,
+  `cloudBrowserSessionStop()`, `cloudBrowserRunStop()` and `cloudBrowserExtensionDelete()` are sent once, even when the
+  connection never opened. A 5xx answer of the last four throws an `Error` with the status and the body.
+
 ## Debugging
 
 To enable debug logs set Scrapfly's log level to `"DEBUG"`:

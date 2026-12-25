@@ -1,6 +1,6 @@
 import { path } from './deps.ts';
 import { mkdir, writeFile, readFileSync } from './polyfill.ts';
-import { fetchRetry } from './utils.ts';
+import { errorEnvelope, fetchRetry } from './utils.ts';
 import * as errors from './errors.ts';
 import type { ScrapeAnswer, ScrapeConfig, ScrapeConfigOptions } from './scrapeconfig.ts';
 import type { ScreenshotConfig } from './screenshotconfig.ts';
@@ -544,6 +544,7 @@ export class ScrapflyClient {
           accept: 'application/json',
         },
         body: config.body,
+        repeatable: false,
       });
     } catch (e) {
       log.error('error', e);
@@ -946,6 +947,7 @@ export class ScrapflyClient {
           'accept-encoding': 'gzip, deflate, br',
           accept: 'application/json',
         },
+        repeatable: false,
       });
     } catch (e) {
       log.error('error', e);
@@ -1036,9 +1038,7 @@ export class ScrapflyClient {
    */
   private throwCrawlerError(response: Response, data: Rec<any>): never {
     const httpCode = data.http_code ?? response.status;
-    const code = (data.code ?? '') as string;
-    // The engine relays its own failures as `{error, code}`.
-    const message = data.message ?? (typeof data.error === 'string' ? data.error : JSON.stringify(data));
+    const { code = '', message = code || JSON.stringify(data) } = errorEnvelope(data);
     if (httpCode === 401) {
       throw new errors.BadApiKeyError(message, { http_status_code: httpCode, code, api_response: data });
     }
@@ -1348,6 +1348,7 @@ export class ScrapflyClient {
           accept: 'multipart/related, application/json',
         },
         body: urls.join('\n'),
+        repeatable: true,
       });
     } catch (e) {
       log.error('error', e);
@@ -1461,6 +1462,7 @@ export class ScrapflyClient {
           'accept-encoding': 'gzip, deflate, br',
           accept: 'application/json',
         },
+        repeatable: true,
       });
     } catch (e) {
       log.error('error', e);

@@ -34,6 +34,8 @@ export type RequestOptions = {
   // automatically when given a FormData instance.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   body?: string | Uint8Array | any;
+  /** Whether a second send does no harm. False when the request creates or charges something. Default: true for GET and HEAD. */
+  repeatable?: boolean;
 };
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
@@ -57,11 +59,70 @@ function maskKey(error: unknown): unknown {
   return error;
 }
 
+const CONNECT_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'UND_ERR_CONNECT_TIMEOUT',
+  // Bun 1.1 and 1.2
+  'ConnectionRefused',
+  'FailedToOpenSocket',
+]);
+
+type NetworkError = { message?: string; code?: string; syscall?: string; cause?: unknown; errors?: unknown[] };
+
+/** Whether fetch failed before the connection opened, so that nothing was sent. False when the runtime does not say. */
+function isConnectError(error: unknown, depth = 0): boolean {
+  // The depth ends the walk of an error that is its own cause.
+  if (error === null || typeof error !== 'object' || depth > 4) return false;
+  const { message, code, syscall, cause, errors } = error as NetworkError;
+  // Node, for a name of several addresses: one error per address tried.
+  if (errors?.length) return errors.every((attempt) => isConnectError(attempt, depth + 1));
+  // Deno names the step in the message, Node sets the code and the system call on the cause, Bun the code on the error.
+  return (
+    message?.includes('client error (Connect)') ||
+    CONNECT_CODES.has(code ?? '') ||
+    syscall === 'connect' ||
+    syscall === 'getaddrinfo' ||
+    isConnectError(cause, depth + 1)
+  );
+}
+
+/** The code and the text of an API error, which some routes put in `error` instead of `code` or `message`. */
+export function errorEnvelope(data: Rec<any>): { code?: string; message?: string } {
+  const error = typeof data.error === 'string' ? data.error : undefined;
+  const errorIsCode = error?.startsWith('ERR::') ?? false;
+  return {
+    code: data.code ?? (errorIsCode ? error : undefined),
+    message: typeof data.message === 'string' ? data.message : (errorIsCode ? undefined : error),
+  };
+}
+
+/** The error of a 5xx answer, with the API's own message, code and body when it names them. */
+function serverError(status: number, text: string): ApiHttpServerError {
+  let data: Rec<any> = {};
+  try {
+    data = JSON.parse(text) ?? {};
+  } catch {
+    // not JSON: the status alone
+  }
+  const { code, message } = errorEnvelope(data);
+  return new ApiHttpServerError(`Fetch failed with status: ${status}${message ? `: ${message}` : ''}`, {
+    http_status_code: status,
+    code,
+    api_response: data,
+  });
+}
+
+/**
+ * Send a request, up to `retries` times. A repeatable one is sent again after a 5xx answer or a network error, any
+ * other only when the connection never opened.
+ */
 export async function fetchRetry(
   config: RequestOptions,
   retries: number = 3,
   retryDelay: number = 1000,
 ): Promise<Response> {
+  const repeatable = config.repeatable ?? ['GET', 'HEAD'].includes((config.method ?? 'GET').toUpperCase());
   let lastError: unknown = null;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -84,9 +145,8 @@ export async function fetchRetry(
       // itself: it carries the typed error.
       if (response.status >= 500 && response.status < 600 && retries > 1) {
         const _text = await response.text(); // consume response to prevent leak
-        lastError = new ApiHttpServerError(`Fetch failed with status: ${response.status}`, {
-          http_status_code: response.status,
-        });
+        lastError = serverError(response.status, _text);
+        if (!repeatable) break;
         if (attempt < retries) {
           log.debug(`request failed ${response.status} (${_text}): retry ${attempt}/${retries} after ${retryDelay}ms`);
           await new Promise((resolve) => setTimeout(resolve, retryDelay));
@@ -101,7 +161,7 @@ export async function fetchRetry(
       // AbortError should never be retried: it means the caller explicitly
       // gave up (cancel token, timeout, etc.) and we shouldn't paper over it.
       const isAbort = error instanceof Error && error.name === 'AbortError';
-      if (attempt === retries || isAbort) {
+      if (attempt === retries || isAbort || !(repeatable || isConnectError(cause))) {
         throw error;
       }
 

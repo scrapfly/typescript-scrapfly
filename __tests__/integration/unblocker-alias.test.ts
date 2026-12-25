@@ -43,8 +43,8 @@
 // retry would hide a genuine alias failure behind a second attempt.
 //
 // The call count is enforced at the socket, not above it. `client.fetch` IS
-// `fetchRetry` (src/client.ts), and `fetchRetry` re-issues on any 5xx up to
-// `retries` times INSIDE one invocation — so wrapping `client.fetch` from the
+// `fetchRetry` (src/client.ts), and `fetchRetry` sends a scrape again, up to
+// `retries` times INSIDE one invocation, when its connection never opened — so wrapping `client.fetch` from the
 // outside counts logical legs, never HTTP requests. Here retries are disabled
 // for the matrix (`fetchRetry(config, 1)`) and `globalThis.fetch` is counted
 // independently, so the advertised number is the number that was billed.
@@ -155,9 +155,9 @@ function countSocketRequests(): void {
  * `client.fetch` is replaced rather than reimplemented, so the URL recorded is
  * the one the SDK genuinely put on the wire — not a second derivation of
  * `toApiParams`, which would only restate the unit matrix. Retries are pinned
- * to 1: `fetchRetry` would otherwise re-issue a billable scrape up to three
- * times inside a single recorded invocation, and the matrix's whole design
- * constraint is an exact call count.
+ * to 1: `fetchRetry` would otherwise send a scrape whose connection never opened
+ * up to three times inside a single recorded invocation, and the matrix's whole
+ * design constraint is an exact call count.
  */
 async function runLeg(name: string, toggle: { asp?: boolean; unblocker?: boolean }): Promise<Leg> {
   const client = new ScrapflyClient({ key: SCRAPFLY_KEY!, host: SCRAPFLY_HOST! });

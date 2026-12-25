@@ -17,8 +17,7 @@ import type { CrawlerPromptDone } from '../../src/crawlerresult.ts';
 import { Crawl } from '../../src/crawl.ts';
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
-import { responseFactory } from '../utils.ts';
-import { fetchRetry } from '../../src/utils.ts';
+import { responseFactory, stubRetryDelay } from '../utils.ts';
 import type { RequestOptions } from '../../src/utils.ts';
 
 // ----- crawl() -------------------------------------------------------------
@@ -188,6 +187,13 @@ const CRAWL_ERROR_ANSWERS = [
     message: 'Crawler stopped: high failure rate',
   },
   {
+    name: 'a crawler code in error',
+    status: 422,
+    body: { error_id: 'x', error: 'ERR::CRAWLER::HIGH_FAILURE_RATE' },
+    error: errors.ScrapflyCrawlerError,
+    message: 'ERR::CRAWLER::HIGH_FAILURE_RATE',
+  },
+  {
     name: 'a 4xx that is not a crawler error',
     status: 404,
     body: { error_id: 'x', http_code: 404, code: 'ERR::API::NOT_FOUND', message: 'Not found' },
@@ -238,7 +244,8 @@ const CRAWL_ERROR_ANSWERS = [
   },
 ];
 
-// Crawl calls, each with whether it sends a 5xx again: each throws the error its non-2xx answer names.
+// Crawl calls, each with whether it sends a 5xx again ('connection': only a request whose connection never opened):
+// each throws the error its non-2xx answer names.
 const CRAWL_CALLS = [
   {
     name: 'crawl',
@@ -291,11 +298,11 @@ const CRAWL_CALLS = [
   { name: 'crawlArtifact har', retried: true, call: (client: ScrapflyClient) => client.crawlArtifact('abc-123', 'har') },
   {
     name: 'crawlRefreshSettings',
-    retried: true,
+    retried: 'connection',
     call: (client: ScrapflyClient) => client.crawlRefreshSettings('abc-123', { enabled: false }),
   },
   { name: 'crawlRefreshHistory', retried: true, call: (client: ScrapflyClient) => client.crawlRefreshHistory('abc-123') },
-  { name: 'crawlSearch', retried: true, call: (client: ScrapflyClient) => client.crawlSearch(['abc-123'], 'question') },
+  { name: 'crawlSearch', retried: 'connection', call: (client: ScrapflyClient) => client.crawlSearch(['abc-123'], 'question') },
 ];
 
 for (const crawlCall of CRAWL_CALLS) {
@@ -310,18 +317,16 @@ for (const crawlCall of CRAWL_CALLS) {
           ? new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'text/html' } })
           : responseFactory(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
       });
-      const retryStub = stub(
-        client,
-        'fetch',
-        (config: RequestOptions, retries?: number) => fetchRetry(config, retries, 0),
-      );
+      const retryStub = stubRetryDelay(client);
       try {
         const error = await assertRejects(() => crawlCall.call(client), answer.error);
         assertEquals(error.constructor, answer.error);
         assertEquals((error as errors.ScrapflyError).args.http_status_code, answer.status);
-        const repeated = crawlCall.retried && answer.status >= 500;
-        assertEquals(error.message, repeated ? `Fetch failed with status: ${answer.status}` : answer.message);
-        assertEquals(sent, repeated ? 3 : 1);
+        const thrownByFetch = crawlCall.retried !== false && answer.status >= 500;
+        const failed = `Fetch failed with status: ${answer.status}`;
+        const fetchMessage = typeof answer.body === 'string' ? failed : `${failed}: ${answer.message}`;
+        assertEquals(error.message, thrownByFetch ? fetchMessage : answer.message);
+        assertEquals(sent, crawlCall.retried === true && answer.status >= 500 ? 3 : 1);
       } finally {
         retryStub.restore();
         fetchStub.restore();

@@ -82,9 +82,10 @@ export interface ListSchedulesOptions {
 }
 
 /**
- * Raised on any non-2xx response from a `/schedules/*` endpoint. The
+ * Raised when a `/schedules/*` endpoint refuses the request (a 4xx). The
  * `code` property carries the public `ERR::SCHEDULER::*` identifier so
- * callers can branch on it without parsing the message string.
+ * callers can branch on it without parsing the message string. A 5xx throws
+ * `ApiHttpServerError`, with the same identifier in `args.code`.
  */
 export class ScheduleAPIError extends Error {
   code: string;

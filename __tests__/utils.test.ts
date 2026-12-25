@@ -1,4 +1,4 @@
-import { urlsafe_b64encode, fetchRetry } from '../src/utils.ts';
+import { fetchRetry, type RequestOptions, urlsafe_b64encode } from '../src/utils.ts';
 import { ApiHttpServerError } from '../src/errors.ts';
 import { assertEquals, assertRejects } from "jsr:@std/assert";
 import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
@@ -96,6 +96,115 @@ Deno.test('fetchRetry: fails after max retries', async () => {
 
   fetchStub.restore();
 });
+
+const URL_UNDER_TEST = 'https://httpbin.dev/anything';
+const failed = (cause: unknown) => new TypeError('fetch failed', { cause });
+const system = (code: string, syscall: string) => Object.assign(new Error(`${syscall} ${code}`), { code, syscall });
+const coded = (code: string) => Object.assign(new Error(code), { code });
+// As measured on Node 22 and 24, Deno 1.46 and 2.5, Bun 1.1, 1.2 and 1.5, but for the addresses that fail differently.
+const CONNECT_ERRORS: Record<string, Error> = {
+  'Node refused': failed(system('ECONNREFUSED', 'connect')),
+  'Node connect ETIMEDOUT': failed(system('ETIMEDOUT', 'connect')),
+  'Node unresolved': failed(system('EAI_AGAIN', 'getaddrinfo')),
+  'Node connect timeout': failed(coded('UND_ERR_CONNECT_TIMEOUT')),
+  'Node several addresses': failed(
+    Object.assign(new AggregateError([system('ETIMEDOUT', 'connect'), system('ENETUNREACH', 'connect')]), { code: 'ETIMEDOUT' }),
+  ),
+  'Deno refused': new TypeError(`error sending request for url (${URL_UNDER_TEST}): client error (Connect): tcp connect error`),
+  'Deno unresolved': new TypeError(`error sending request for url (${URL_UNDER_TEST}): client error (Connect): dns error`),
+  'Bun refused': coded('ECONNREFUSED'),
+  'Bun unresolved': coded('ENOTFOUND'),
+  'Bun 1.2 refused': coded('ConnectionRefused'),
+  'Bun 1.1 unresolved': coded('FailedToOpenSocket'),
+};
+const selfCaused = new TypeError('fetch failed');
+selfCaused.cause = selfCaused;
+const DROPPED_ERRORS: Record<string, Error> = {
+  'Node closed': failed(coded('UND_ERR_SOCKET')),
+  'Node reset': failed(system('ECONNRESET', 'read')),
+  'Node read ETIMEDOUT': failed(system('ETIMEDOUT', 'read')),
+  'one address dropped': failed(new AggregateError([system('ECONNREFUSED', 'connect'), system('ECONNRESET', 'read')])),
+  'Deno closed': new TypeError(`error sending request for ${URL_UNDER_TEST}: client error (SendRequest): connection closed`),
+  'Bun closed': coded('ECONNRESET'),
+  'Bun 1.2 closed': coded('ConnectionClosed'),
+  'no reason': new TypeError('fetch failed'),
+  'its own cause': selfCaused,
+};
+const RESEND: { name: string; request: RequestOptions; error: Error; sent: number }[] = [
+  ...Object.entries(CONNECT_ERRORS).map(([name, error]) => ({ name, request: { url: URL_UNDER_TEST, method: 'POST' }, error, sent: 3 })),
+  ...Object.entries(DROPPED_ERRORS).map(([name, error]) => ({ name, request: { url: URL_UNDER_TEST, method: 'POST' }, error, sent: 1 })),
+  { name: 'GET dropped', request: { url: URL_UNDER_TEST }, error: DROPPED_ERRORS['Node closed'], sent: 3 },
+  { name: 'GET not repeatable', request: { url: URL_UNDER_TEST, repeatable: false }, error: DROPPED_ERRORS['Node closed'], sent: 1 },
+  { name: 'POST repeatable', request: { url: URL_UNDER_TEST, method: 'POST', repeatable: true }, error: DROPPED_ERRORS['Node closed'], sent: 3 },
+];
+for (const row of RESEND) {
+  Deno.test(`fetchRetry: ${row.name}, sent ${row.sent}`, async () => {
+    const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(row.error));
+
+    try {
+      const error = await assertRejects(() => fetchRetry(row.request, 3, 0));
+
+      assertEquals(error, row.error);
+      assertEquals(fetchStub.calls.length, row.sent);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
+
+const SERVER_ERRORS = [
+  {
+    name: 'JSON',
+    body: '{"message":"vault unavailable","code":"ERR::VAULT::UNAVAILABLE"}',
+    message: 'Fetch failed with status: 503: vault unavailable',
+    args: { http_status_code: 503, code: 'ERR::VAULT::UNAVAILABLE', api_response: { message: 'vault unavailable', code: 'ERR::VAULT::UNAVAILABLE' } },
+  },
+  {
+    name: 'code in error',
+    body: '{"error":"ERR::SCHEDULER::BACKEND_ERROR","message":"try later"}',
+    message: 'Fetch failed with status: 503: try later',
+    args: {
+      http_status_code: 503,
+      code: 'ERR::SCHEDULER::BACKEND_ERROR',
+      api_response: { error: 'ERR::SCHEDULER::BACKEND_ERROR', message: 'try later' },
+    },
+  },
+  {
+    name: 'code in error alone',
+    body: '{"error":"ERR::SCHEDULER::BACKEND_ERROR"}',
+    message: 'Fetch failed with status: 503',
+    args: { http_status_code: 503, code: 'ERR::SCHEDULER::BACKEND_ERROR', api_response: { error: 'ERR::SCHEDULER::BACKEND_ERROR' } },
+  },
+  {
+    name: 'text in error',
+    body: '{"error":"index not ready","code":"ERR::CRAWLER::SEARCH"}',
+    message: 'Fetch failed with status: 503: index not ready',
+    args: { http_status_code: 503, code: 'ERR::CRAWLER::SEARCH', api_response: { error: 'index not ready', code: 'ERR::CRAWLER::SEARCH' } },
+  },
+  {
+    name: 'message not a text',
+    body: '{"message":{"detail":"x"}}',
+    message: 'Fetch failed with status: 503',
+    args: { http_status_code: 503, code: undefined, api_response: { message: { detail: 'x' } } },
+  },
+  { name: 'HTML', body: '<html>', message: 'Fetch failed with status: 503', args: { http_status_code: 503, code: undefined, api_response: {} } },
+  { name: 'JSON null', body: 'null', message: 'Fetch failed with status: 503', args: { http_status_code: 503, code: undefined, api_response: {} } },
+];
+for (const row of SERVER_ERRORS) {
+  Deno.test(`fetchRetry: POST 503 ${row.name}, sent once`, async () => {
+    const fetchStub = stub(globalThis, 'fetch', () => Promise.resolve(new Response(row.body, { status: 503 })));
+
+    try {
+      const error = await assertRejects(() => fetchRetry({ url: URL_UNDER_TEST, method: 'POST' }, 3, 0), ApiHttpServerError);
+
+      assertEquals(error.message, row.message);
+      assertEquals(error.args, row.args);
+      assertEquals(fetchStub.calls.length, 1);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
 
 // XXX: should we support built-in timeout?
 /* 

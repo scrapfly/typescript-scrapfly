@@ -7,6 +7,16 @@
 - `ExtractionResult.job_uuid`: the job of an extraction with a webhook, whose data goes to the webhook. It is `null`
   for any other extraction.
 
+### Changed
+
+- `scrape`, `scrapeBatch`, `screenshot`, `extract`, `classify`, `crawlSearch`, `crawlRefreshSettings`,
+  `executeSchedule`, `cloudBrowserVaultServiceTest` and the calls that create, change or delete a vault, its items and
+  services or a schedule, or upload an extension, are sent again only when the connection never opened. They were sent
+  up to 3 times after a 5xx answer or a dropped connection too, so one call could create or charge something twice.
+  To do: a passing 5xx that the SDK hid now throws `ApiHttpServerError`, and a dropped connection its network error.
+  Catch them and send the call again where a second one does no harm.
+- `ApiHttpServerError` holds the API's own message, and its code and answer in `args`: it named the status alone.
+
 ### Fixed
 
 - `extract` returns the `data_quality` of the API's answer: it was always `undefined`.

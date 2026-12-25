@@ -1,3 +1,7 @@
+import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
+import type { ScrapflyClient } from '../src/client.ts';
+import { fetchRetry, type RequestOptions } from '../src/utils.ts';
+
 export function mockedStream() {
     const mockStream = {
         locked: false,
@@ -48,4 +52,8 @@ export function responseFactory(body: any, init?: ResponseInit): Response {
     const response = new Response(text, init);
     (response as any).json = async () => JSON.parse(text);
     return response;
+}
+/** The client's own fetchRetry, its tries kept and its delay dropped. */
+export function stubRetryDelay(client: ScrapflyClient) {
+  return stub(client, 'fetch', (config: RequestOptions, retries?: number) => fetchRetry(config, retries, 0));
 }
