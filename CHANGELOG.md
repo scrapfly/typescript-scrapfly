@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 4.0.0 (2026-12-27)
+
+### Breaking changes
+
+- **`crawlCancel`, `crawlStatus`, `crawlRefreshSettings` and the calls that read a crawl throw the error of every 4xx
+  answer**: `TooManyRequests`, `BadApiKeyError`, `ScrapflyCrawlerError` or `ApiHttpClientError`, each an `HttpError`.
+  For a 404 `Crawl not found`, `crawlCancel` returned `true` and `crawlStatus` an empty status.
+  To do: catch `HttpError` around the calls where a refusal is expected.
+- **A call that creates, changes or charges something is sent again only when the connection never opened.** The calls
+  are `scrape`, `scrapeBatch`, `screenshot`, `extract`, `classify`, `crawlSearch`, `crawlRefreshSettings`,
+  `executeSchedule`, `cloudBrowserVaultServiceTest` and those that create, change or delete a vault, its items and
+  services or a schedule, or upload an extension. They were sent up to 3 times after a 5xx answer or a dropped
+  connection too, so one call could create or charge something twice.
+  To do: a passing 5xx that the SDK hid now throws `ApiHttpServerError`, and a dropped connection its network error.
+  Catch them and send the call again where a second one does no harm.
+- **`extract` throws `ExtractionApiError` for a 201 that names no job.** It returned a result with no data.
+  To do: catch `ExtractionApiError`, or `HttpError`, around an extraction with a webhook.
 
 ### Added
 
@@ -9,22 +25,13 @@
 
 ### Changed
 
-- `scrape`, `scrapeBatch`, `screenshot`, `extract`, `classify`, `crawlSearch`, `crawlRefreshSettings`,
-  `executeSchedule`, `cloudBrowserVaultServiceTest` and the calls that create, change or delete a vault, its items and
-  services or a schedule, or upload an extension, are sent again only when the connection never opened. They were sent
-  up to 3 times after a 5xx answer or a dropped connection too, so one call could create or charge something twice.
-  To do: a passing 5xx that the SDK hid now throws `ApiHttpServerError`, and a dropped connection its network error.
-  Catch them and send the call again where a second one does no harm.
 - `ApiHttpServerError` holds the API's own message, and its code and answer in `args`: it named the status alone.
 
 ### Fixed
 
 - `extract` returns the `data_quality` of the API's answer: it was always `undefined`.
-- `extract` throws `ExtractionApiError` for a 201 that names no job: it returned a result with no data.
-- `crawlCancel`, `crawlStatus`, `crawlRefreshSettings` and the calls that read a crawl throw the error of every 4xx
-  answer: `TooManyRequests`, `BadApiKeyError`, `ScrapflyCrawlerError` or `ApiHttpClientError`, each an `HttpError`. For
-  a 404 `Crawl not found`, `crawlCancel` returned `true` and `crawlStatus` an empty status.
 - `Crawl.read` returns `null` for every 404: it returned the text of the error as the content of the page.
+- A request that is aborted or times out throws its own `AbortError` or `TimeoutError`: it threw a `TypeError`.
 
 ## 3.0.0 (2026-12-09)
 
