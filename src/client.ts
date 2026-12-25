@@ -1056,7 +1056,8 @@ export class ScrapflyClient {
   /** Throw the typed error of a crawler answer that is not a 2xx, its body JSON or not: see `throwCrawlerError`. */
   private async throwIfCrawlerFailure(response: Response): Promise<void> {
     if (response.ok) return;
-    const data: Rec<any> = (await response.json().catch(() => ({}))) as Rec<any>;
+    // The body can be the JSON null.
+    const data = ((await response.json().catch(() => null)) ?? {}) as Rec<any>;
     this.throwCrawlerError(response, data);
   }
 
@@ -1148,6 +1149,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);
@@ -1202,6 +1204,7 @@ export class ScrapflyClient {
       throw e;
     }
 
+    await this.throwIfCrawlerFailure(response);
     // Error envelopes are always JSON, even for text endpoints. Detect by
     // content-type before consuming the body as text.
     const ct = response.headers.get('content-type') ?? '';
@@ -1280,6 +1283,7 @@ export class ScrapflyClient {
       throw e;
     }
 
+    await this.throwIfCrawlerFailure(response);
     if (opts.plain) {
       // Plain mode: server returns raw text. Error envelopes still come back as JSON,
       // so detect that by content-type before reading the body as text.
@@ -1350,6 +1354,7 @@ export class ScrapflyClient {
       throw e;
     }
 
+    await this.throwIfCrawlerFailure(response);
     const ct = response.headers.get('content-type') ?? '';
     if (ct.includes('application/json')) {
       // Error envelope
@@ -1395,6 +1400,7 @@ export class ScrapflyClient {
       throw e;
     }
 
+    await this.throwIfCrawlerFailure(response);
     // Error envelope check (server returns JSON on errors regardless of artifact type)
     const ct = response.headers.get('content-type') ?? '';
     if (ct.includes('application/json') && type !== 'har') {
@@ -1460,6 +1466,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     // Empty body or JSON
     const ct = response.headers.get('content-type') ?? '';
     if (ct.includes('application/json')) {
@@ -1572,6 +1579,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);
@@ -1607,6 +1615,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);
@@ -1676,6 +1685,7 @@ export class ScrapflyClient {
       log.error('error', e);
       throw e;
     }
+    await this.throwIfCrawlerFailure(response);
     const data: Rec<any> = (await response.json()) as Rec<any>;
     if ('error_id' in data || data.http_code !== undefined) {
       this.throwCrawlerError(response, data);

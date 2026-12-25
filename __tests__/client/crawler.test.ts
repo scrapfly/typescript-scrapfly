@@ -166,12 +166,14 @@ const CRAWL_ERROR_ANSWERS = [
     status: 401,
     body: { error_id: 'x', http_code: 401, message: 'Invalid API key' },
     error: errors.BadApiKeyError,
+    message: 'Invalid API key',
   },
   {
     name: 'a rate limit',
     status: 429,
     body: { error_id: 'x', http_code: 429, message: 'Too many requests' },
     error: errors.TooManyRequests,
+    message: 'Too many requests',
   },
   {
     name: 'a crawler error',
@@ -183,30 +185,56 @@ const CRAWL_ERROR_ANSWERS = [
       message: 'Crawler stopped: high failure rate',
     },
     error: errors.ScrapflyCrawlerError,
+    message: 'Crawler stopped: high failure rate',
   },
   {
     name: 'a 4xx that is not a crawler error',
     status: 404,
     body: { error_id: 'x', http_code: 404, code: 'ERR::API::NOT_FOUND', message: 'Not found' },
     error: errors.ApiHttpClientError,
+    message: 'Not found',
+  },
+  {
+    name: 'a 4xx with its text in error',
+    status: 404,
+    body: { error: 'Crawl not found' },
+    error: errors.ApiHttpClientError,
+    message: 'Crawl not found',
+  },
+  {
+    name: 'a 4xx whose JSON is null',
+    status: 404,
+    body: null,
+    error: errors.ApiHttpClientError,
+    message: '{}',
+  },
+  {
+    name: 'a 4xx whose body is not JSON',
+    status: 404,
+    body: '<html>Not Found</html>',
+    error: errors.ApiHttpClientError,
+    message: '{}',
   },
   {
     name: 'a 5xx that is not a crawler error',
     status: 500,
     body: { error_id: 'x', http_code: 500, code: 'ERR::API::INTERNAL_ERROR', message: 'Internal error' },
     error: errors.ApiHttpServerError,
+    message: 'Internal error',
   },
   {
     name: 'a 5xx whose body is not JSON',
     status: 502,
     body: '<html>Bad Gateway</html>',
     error: errors.ApiHttpServerError,
+    message: '{}',
   },
   {
     name: 'a 5xx whose JSON is no error envelope',
     status: 503,
     body: { message: 'upstream timeout' },
     error: errors.ApiHttpServerError,
+    message: 'upstream timeout',
   },
 ];
 
@@ -237,6 +265,37 @@ const CRAWL_CALLS = [
   { name: 'crawlRefreshNow', retried: false, call: (client: ScrapflyClient) => client.crawlRefreshNow('abc-123') },
   { name: 'crawlStatus', retried: true, call: (client: ScrapflyClient) => client.crawlStatus('abc-123') },
   { name: 'crawlCancel', retried: true, call: (client: ScrapflyClient) => client.crawlCancel('abc-123') },
+  { name: 'crawlUrls', retried: true, call: (client: ScrapflyClient) => client.crawlUrls('abc-123') },
+  {
+    name: 'crawlContents',
+    retried: true,
+    call: (client: ScrapflyClient) => client.crawlContents('abc-123', { format: 'markdown' }),
+  },
+  {
+    name: 'crawlContents plain',
+    retried: true,
+    call: (client: ScrapflyClient) =>
+      client.crawlContents('abc-123', {
+        format: 'markdown',
+        plain: true,
+        url: 'https://web-scraping.dev/products',
+      }),
+  },
+  {
+    name: 'crawlContentsBatch',
+    retried: true,
+    call: (client: ScrapflyClient) =>
+      client.crawlContentsBatch('abc-123', ['https://web-scraping.dev/products'], ['markdown']),
+  },
+  { name: 'crawlArtifact warc', retried: true, call: (client: ScrapflyClient) => client.crawlArtifact('abc-123', 'warc') },
+  { name: 'crawlArtifact har', retried: true, call: (client: ScrapflyClient) => client.crawlArtifact('abc-123', 'har') },
+  {
+    name: 'crawlRefreshSettings',
+    retried: true,
+    call: (client: ScrapflyClient) => client.crawlRefreshSettings('abc-123', { enabled: false }),
+  },
+  { name: 'crawlRefreshHistory', retried: true, call: (client: ScrapflyClient) => client.crawlRefreshHistory('abc-123') },
+  { name: 'crawlSearch', retried: true, call: (client: ScrapflyClient) => client.crawlSearch(['abc-123'], 'question') },
 ];
 
 for (const crawlCall of CRAWL_CALLS) {
@@ -260,7 +319,9 @@ for (const crawlCall of CRAWL_CALLS) {
         const error = await assertRejects(() => crawlCall.call(client), answer.error);
         assertEquals(error.constructor, answer.error);
         assertEquals((error as errors.ScrapflyError).args.http_status_code, answer.status);
-        assertEquals(sent, crawlCall.retried && answer.status >= 500 ? 3 : 1);
+        const repeated = crawlCall.retried && answer.status >= 500;
+        assertEquals(error.message, repeated ? `Fetch failed with status: ${answer.status}` : answer.message);
+        assertEquals(sent, repeated ? 3 : 1);
       } finally {
         retryStub.restore();
         fetchStub.restore();
@@ -476,26 +537,6 @@ Deno.test('crawlUrls: empty body yields empty urls array', async () => {
   fetchStub.restore();
 });
 
-Deno.test('crawlUrls: JSON error envelope throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'x',
-        http_code: 404,
-        code: 'ERR::CRAWLER::NOT_FOUND',
-        message: 'Crawl not found',
-      },
-      { status: 404, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    () => client.crawlUrls('abc-123', { status: 'visited' }),
-    errors.ScrapflyCrawlerError,
-  );
-  fetchStub.restore();
-});
-
 // ----- crawlContents() -----------------------------------------------------
 
 Deno.test('crawlContents: JSON mode returns CrawlerContents', async () => {
@@ -570,6 +611,28 @@ Deno.test('crawlContents: strict parsing rejects response missing `contents`', a
   );
   fetchStub.restore();
 });
+
+for (
+  const { name, response, content } of [
+    { name: 'JSON 404', response: () => responseFactory({ error: 'Content not found for URL' }, { status: 404 }), content: null },
+    { name: 'HTML 404', response: () => new Response('<html>Not Found</html>', { status: 404 }), content: null },
+    { name: 'page', response: () => new Response('# Products'), content: '# Products' },
+  ]
+) {
+  Deno.test(`Crawl.read: ${name}`, async () => {
+    const client = new ScrapflyClient({ key: '__API_KEY__' });
+    const crawl = new Crawl(client, new CrawlerConfig({ url: 'https://web-scraping.dev' }));
+    const answers = [responseFactory({ crawler_uuid: 'abc-123', status: 'PENDING' }), response()];
+    const fetchStub = stub(client, 'fetch', async (): Promise<Response> => answers.shift()!);
+
+    try {
+      await crawl.start();
+      assertEquals(await crawl.read('https://web-scraping.dev/products', 'markdown'), content);
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
 
 // ----- crawlContentsBatch() ------------------------------------------------
 
@@ -665,26 +728,6 @@ Deno.test('crawlArtifact: GET har returns CrawlerArtifact', async () => {
   const artifact = await client.crawlArtifact('abc-123', 'har');
   assertEquals(artifact.type, 'har');
   assert(artifact.data.byteLength > 0);
-  fetchStub.restore();
-});
-
-Deno.test('crawlArtifact: warc with JSON error envelope throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'x',
-        http_code: 404,
-        code: 'ERR::CRAWLER::NOT_FOUND',
-        message: 'Crawl not found',
-      },
-      { status: 404, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(
-    () => client.crawlArtifact('abc-123', 'warc'),
-    errors.ScrapflyCrawlerError,
-  );
   fetchStub.restore();
 });
 
@@ -820,23 +863,6 @@ Deno.test('crawlSearch: empty crawl_ids rejected before any request', async () =
   await assertRejects(() => client.crawlSearch([], 'q'), errors.ScrapflyCrawlerError);
   await assertRejects(() => client.crawlSearch(['a'], ''), errors.ScrapflyCrawlerError);
   assertEquals(fetchStub.calls.length, 0);
-  fetchStub.restore();
-});
-
-Deno.test('crawlSearch: error envelope throws ScrapflyCrawlerError', async () => {
-  const client = new ScrapflyClient({ key: '__API_KEY__' });
-  const fetchStub = stub(client, 'fetch', async (_config: RequestOptions): Promise<Response> => {
-    return responseFactory(
-      {
-        error_id: 'x',
-        http_code: 400,
-        code: 'ERR::CRAWLER::SEARCH_NOT_ENABLED',
-        message: 'Search is not enabled',
-      },
-      { status: 400, headers: { 'Content-Type': 'application/json' } },
-    );
-  });
-  await assertRejects(() => client.crawlSearch(['0198aaaa'], 'q'), errors.ScrapflyCrawlerError);
   fetchStub.restore();
 });
 

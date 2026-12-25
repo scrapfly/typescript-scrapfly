@@ -11,6 +11,10 @@
 
 - `extract` returns the `data_quality` of the API's answer: it was always `undefined`.
 - `extract` throws `ExtractionApiError` for a 201 that names no job: it returned a result with no data.
+- `crawlCancel`, `crawlStatus`, `crawlRefreshSettings` and the calls that read a crawl throw the error of every 4xx
+  answer: `TooManyRequests`, `BadApiKeyError`, `ScrapflyCrawlerError` or `ApiHttpClientError`, each an `HttpError`. For
+  a 404 `Crawl not found`, `crawlCancel` returned `true` and `crawlStatus` an empty status.
+- `Crawl.read` returns `null` for every 404: it returned the text of the error as the content of the page.
 
 ## 3.0.0 (2026-12-09)
 

@@ -303,8 +303,8 @@ export class Crawl {
   /**
    * Read raw content for a single crawled URL using `plain=true` mode.
    *
-   * Returns `null` if the URL has no content for that format. Throws
-   * `ScrapflyCrawlerError` for any non-404 error. **New mode** — not available in
+   * Returns `null` for a 404, as when the URL has no content for that format.
+   * Throws the error of `crawlContents` for any other refusal. **New mode** — not available in
    * the Python SDK as of 0.8.27.
    */
   async read(url: string, format: CrawlerContentFormat = 'html'): Promise<string | null> {
