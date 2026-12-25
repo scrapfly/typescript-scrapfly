@@ -338,11 +338,14 @@ export class ScreenshotResult {
 export class ExtractionResult {
   data: string;
   content_type: string;
-  data_quality?: string;
+  data_quality?: any;
+  /** The job of an extraction with a webhook: the data is delivered to the webhook, `data` and `content_type` are undefined. */
+  job_uuid?: string | null;
 
-  constructor(response: { data: string; content_type: string; data_quality?: string }) {
+  constructor(response: { data: string; content_type: string; data_quality?: any; job_uuid?: string | null }) {
     this.data = response.data;
     this.content_type = response.content_type;
     this.data_quality = response.data_quality;
+    this.job_uuid = response.job_uuid ?? null;
   }
 }

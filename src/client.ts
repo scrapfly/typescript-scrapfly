@@ -964,9 +964,9 @@ export class ScrapflyClient {
     // "body stream already read".
     const data: Rec<any> = (await response.json()) as Rec<any>;
     const hasErrorId = 'error_id' in data;
+    const args = { http_status_code: response.status, code: data.code ?? '', api_response: data };
     if (hasErrorId || !response.ok) {
       const message = JSON.stringify(data);
-      const args = { http_status_code: response.status, code: data.code ?? '', api_response: data };
       if (!hasErrorId) {
         throw new errors.ApiHttpClientError(message, args);
       }
@@ -975,9 +975,16 @@ export class ScrapflyClient {
       }
       throw new errors.ExtractionApiError(message, args);
     }
+    // 201: an extraction with a webhook, delivered to it later.
+    const job = response.status === 201 ? data.job_uuid : null;
+    if (response.status === 201 && (typeof job !== 'string' || job === '')) {
+      throw new errors.ExtractionApiError(JSON.stringify(data), args);
+    }
     const result = new ExtractionResult({
       data: data.data,
       content_type: data.content_type,
+      data_quality: data.data_quality,
+      job_uuid: job,
     });
     return result;
   }

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ExtractionResult.job_uuid`: the job of an extraction with a webhook, whose data goes to the webhook. It is `null`
+  for any other extraction.
+
+### Fixed
+
+- `extract` returns the `data_quality` of the API's answer: it was always `undefined`.
+- `extract` throws `ExtractionApiError` for a 201 that names no job: it returned a result with no data.
+
 ## 3.0.0 (2026-12-09)
 
 ### Breaking changes (TypeScript only)

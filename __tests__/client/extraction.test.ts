@@ -135,3 +135,51 @@ Deno.test('extract: exposes the wire status for an error without an error id', a
     assertEquals(error.message, JSON.stringify(envelope));
     fetchStub.restore();
 });
+
+Deno.test('extract: job_uuid of each answer', async () => {
+    const rows = [
+        { status: 201, body: { success: true, job_uuid: 'job-1', webhook_name: 'my-webhook' }, job: 'job-1', data: undefined },
+        { status: 200, body: { data: 'candy', content_type: 'text/plain' }, job: null, data: 'candy' },
+        { status: 200, body: { data: 'candy', content_type: 'text/plain', job_uuid: 'job-1' }, job: null, data: 'candy' },
+    ];
+    for (const row of rows) {
+        const client = new ScrapflyClient({ key: '__API_KEY__' });
+        const fetchStub = stub(client, 'fetch', async (): Promise<Response> => responseFactory(row.body, { status: row.status }));
+
+        const result = await client.extract(new ExtractionConfig({ body: 'html', content_type: 'text/html', webhook: 'my-webhook' }));
+
+        assertEquals(result.job_uuid, row.job);
+        assertEquals(result.data as string | undefined, row.data);
+        fetchStub.restore();
+    }
+});
+
+Deno.test('extract: a 201 without a job is an error', async () => {
+    for (const body of [{ success: true }, { success: true, job_uuid: '' }]) {
+        const client = new ScrapflyClient({ key: '__API_KEY__' });
+        const fetchStub = stub(client, 'fetch', async (): Promise<Response> => responseFactory(body, { status: 201 }));
+
+        const error = await assertRejects(
+            () => client.extract(new ExtractionConfig({ body: 'html', content_type: 'text/html', webhook: 'my-webhook' })),
+            errors.ExtractionApiError
+        );
+
+        assertEquals(error.args.http_status_code, 201);
+        assertEquals(error.args.api_response, body);
+        assertEquals(error.message, JSON.stringify(body));
+        fetchStub.restore();
+    }
+});
+
+Deno.test('extract: data_quality', async () => {
+    const data_quality = { errors: [], fulfilled: true };
+    const client = new ScrapflyClient({ key: '__API_KEY__' });
+    const fetchStub = stub(client, 'fetch', async (): Promise<Response> =>
+        responseFactory({ data: 'candy', content_type: 'text/plain', data_quality }, { status: 200 })
+    );
+
+    const result = await client.extract(new ExtractionConfig({ body: 'html', content_type: 'text/html' }));
+
+    assertEquals(result.data_quality, data_quality);
+    fetchStub.restore();
+});
