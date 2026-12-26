@@ -10,6 +10,7 @@
 /** Bounds a recurring schedule by either a date or a fire count. */
 export interface ScheduleEnd {
   type: 'date' | 'count';
+  /** `2027-01-31`, or RFC 3339 with its zone, `2027-01-31T09:00:00Z`. */
   date?: string;
   count?: number;
 }
