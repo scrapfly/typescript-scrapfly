@@ -153,7 +153,7 @@ function countSocketRequests(): void {
  * Drive one real scrape and record what the API reported back.
  *
  * `client.fetch` is replaced rather than reimplemented, so the URL recorded is
- * the one the SDK genuinely put on the wire — not a second derivation of
+ * the one the SDK gave its transport, which moves its key into a header — not a second derivation of
  * `toApiParams`, which would only restate the unit matrix. Retries are pinned
  * to 1: `fetchRetry` would otherwise send a scrape whose connection never opened
  * up to three times inside a single recorded invocation, and the matrix's whole

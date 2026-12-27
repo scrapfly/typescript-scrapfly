@@ -26,6 +26,10 @@
 ### Changed
 
 - `ApiHttpServerError` holds the API's own message, and its code and answer in `args`: it named the status alone.
+- The API key is sent in the header `Authorization: Bearer`, no longer in the URL of a request. It stays in the URL of the
+  Cloud Browser's WebSocket (`cloudBrowser`), in every request to a host that starts with `http://` with no port, in every
+  request with a key no header can carry, and in the requests a `fetch` you gave the client gets. A redirect to another
+  host or port no longer carries the header: give `host` and `cloudBrowserHost` the final URL.
 
 ### Fixed
 

@@ -245,7 +245,7 @@ for (const name of ['AbortError', 'TimeoutError']) {
 
 Deno.test('fetchRetry: a transport error does not print the key', async () => {
   // The stub fails as Deno's fetch does, with the URL in the message and in a stack already formatted.
-  const url = 'https://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
+  const url = 'http://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
   const transportError = new TypeError(`error sending request for url (${url})`);
   transportError.stack = `TypeError: ${transportError.message}\n    at fetch`;
   const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(transportError));

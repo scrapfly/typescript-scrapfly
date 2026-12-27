@@ -1,6 +1,6 @@
 import { path } from './deps.ts';
 import { mkdir, writeFile, readFileSync } from './polyfill.ts';
-import { errorEnvelope, fetchRetry, httpsUpgrade, normalizeHeaders, type RequestOptions } from './utils.ts';
+import { dropBody, errorEnvelope, fetchRetry, httpsUpgrade, normalizeHeaders, type RequestOptions } from './utils.ts';
 import * as errors from './errors.ts';
 import type { ScrapeAnswer, ScrapeConfig, ScrapeConfigOptions } from './scrapeconfig.ts';
 import type { ScreenshotConfig } from './screenshotconfig.ts';
@@ -550,7 +550,7 @@ export class ScrapflyClient {
       response = await this.fetch(request);
       const upgraded = httpsUpgrade(request.url, config.method, response);
       if (upgraded) {
-        await response.body?.cancel();
+        await dropBody(response);
         response = await this.fetch({ ...request, url: upgraded });
       }
     } catch (e) {
@@ -624,7 +624,7 @@ export class ScrapflyClient {
       );
     }
     if (response.status >= 300 && response.status < 400) {
-      await response.body?.cancel();
+      await dropBody(response);
       throw new errors.ApiHttpClientError(`The API answered the scrape with a redirect: ${response.status}`, {
         http_status_code: response.status,
       });

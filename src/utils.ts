@@ -36,7 +36,7 @@ export type RequestOptions = {
   body?: string | Uint8Array | any;
   /** Whether a second send does no harm. False when the request creates or charges something. Default: true for GET and HEAD. */
   repeatable?: boolean;
-  /** 'manual' returns a redirect as it is. Default: fetch's own, which follows it. */
+  /** 'manual' returns a redirect as it is. Default: it is followed, by `send` when the key is in a header, else by fetch. */
   redirect?: 'manual';
 };
 
@@ -55,6 +55,77 @@ export function httpsUpgrade(asked: string, method: string, response: Response):
 
   url.protocol = 'https:';
   return new URL(location).href === url.href ? url.href : undefined;
+}
+
+/**
+ * `config` with the API key of its URL's query in an `Authorization: Bearer` header. Undefined, and the key stays in the
+ * query, when no header can carry it, when the caller's `fetch` signs in by that header, and for an http host on the
+ * standard port, whose redirect to https is to another origin.
+ */
+function keyInHeader(config: RequestOptions): RequestOptions | undefined {
+  const url = new URL(config.url);
+  const key = url.searchParams.get('key') ?? '';
+  const headers = new Headers(config.headers);
+  const plainHttp = url.protocol === 'http:' && url.port === '';
+  if (plainHttp || headers.has('authorization') || !/^[\x21-\x7e]+$/.test(key)) return undefined;
+
+  url.searchParams.delete('key');
+  headers.set('authorization', `Bearer ${key}`);
+  return { ...config, url: url.href, headers };
+}
+
+/** Leave the body of `response` unread. Bun 1.1 throws on a body it has already received. */
+export async function dropBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // The body is not used.
+  }
+}
+
+const MAX_REDIRECTS = 20;
+const BODY_HEADERS = ['content-encoding', 'content-language', 'content-location', 'content-type'];
+
+/**
+ * Send a request once, its key in a header where one can hold it. Its redirects are followed here: Deno 1 and some
+ * Workers send the header on to another origin. `onRedirect` is called before each one is followed.
+ */
+async function send(config: RequestOptions, onRedirect: () => void): Promise<Response> {
+  const signed = keyInHeader(config);
+  let { url, method, headers, body } = signed ?? config;
+  const redirect = signed ? 'manual' : config.redirect;
+  for (let hop = 0;; hop++) {
+    // XXX: note that cloudflare workers don't support init options
+    // The `body` field on RequestOptions is typed as string | Uint8Array for
+    // historical reasons. The dnt (deno-to-node) build does not expose the
+    // DOM `BodyInit` alias in every lib target, so we cast to `any` here to
+    // stay portable across Deno, Node, Bun and Cloudflare Workers. The
+    // runtime values (string | Uint8Array) are all valid fetch body inputs.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const init: RequestInit = { method, headers, body: body as any };
+    const request = new Request(url, init);
+    // Bun 1.1 follows a redirect whatever the Request says, but reads fetch's own option.
+    const response = await (redirect ? fetch(request, { redirect }) : fetch(request));
+    const location = response.headers.get('location');
+    if (!signed || config.redirect || !location || ![301, 302, 303, 307, 308].includes(response.status)) {
+      return response;
+    }
+
+    await dropBody(response);
+    if (hop === MAX_REDIRECTS) throw new TypeError('Too many redirects');
+    const next = new URL(location, url);
+    if (!['http:', 'https:'].includes(next.protocol)) throw new TypeError('Redirect to a URL that is not HTTP(S)');
+    if (next.origin !== new URL(url).origin) headers.delete('authorization');
+    // As fetch does: a POST becomes a GET, and after a 303 any other method too.
+    const { status } = response;
+    if ((status < 303 && method === 'POST') || (status === 303 && method !== 'GET' && method !== 'HEAD')) {
+      method = 'GET';
+      body = undefined;
+      BODY_HEADERS.forEach((name) => headers.delete(name));
+    }
+    url = next.href;
+    onRedirect();
+  }
 }
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
@@ -145,23 +216,9 @@ export async function fetchRetry(
   let lastError: unknown = null;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
+    let answered = false;
     try {
-      // XXX: note that cloudflare workers don't support init options
-      const { url, ...reqInit } = config;
-      // The `body` field on RequestOptions is typed as string | Uint8Array for
-      // historical reasons. The dnt (deno-to-node) build does not expose the
-      // DOM `BodyInit` alias in every lib target, so we cast to `any` here to
-      // stay portable across Deno, Node, Bun and Cloudflare Workers. The
-      // runtime values (string | Uint8Array) are all valid fetch body inputs.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const init: RequestInit = {
-        method: reqInit.method,
-        headers: reqInit.headers,
-        body: reqInit.body as any,
-      };
-      const request = new Request(url, init);
-      // Bun 1.1 follows a redirect whatever the Request says, but reads fetch's own option.
-      const response = await (reqInit.redirect ? fetch(request, { redirect: reqInit.redirect }) : fetch(request));
+      const response = await send(config, () => answered = true);
       // Retry 5xx status codes. A single-attempt caller reads the 5xx body
       // itself: it carries the typed error.
       if (response.status >= 500 && response.status < 600 && retries > 1) {
@@ -182,7 +239,7 @@ export async function fetchRetry(
       // AbortError should never be retried: it means the caller explicitly
       // gave up (cancel token, timeout, etc.) and we shouldn't paper over it.
       const isAbort = error instanceof Error && error.name === 'AbortError';
-      if (attempt === retries || isAbort || !(repeatable || isConnectError(cause))) {
+      if (attempt === retries || isAbort || !(repeatable || (!answered && isConnectError(cause)))) {
         throw error;
       }
 
