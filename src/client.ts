@@ -1,6 +1,6 @@
 import { path } from './deps.ts';
 import { mkdir, writeFile, readFileSync } from './polyfill.ts';
-import { errorEnvelope, fetchRetry, normalizeHeaders } from './utils.ts';
+import { errorEnvelope, fetchRetry, httpsUpgrade, normalizeHeaders, type RequestOptions } from './utils.ts';
 import * as errors from './errors.ts';
 import type { ScrapeAnswer, ScrapeConfig, ScrapeConfigOptions } from './scrapeconfig.ts';
 import type { ScreenshotConfig } from './screenshotconfig.ts';
@@ -532,7 +532,7 @@ export class ScrapflyClient {
       const url = new URL(this.HOST + '/scrape');
       const params = config.toApiParams({ key: this.key });
       url.search = new URLSearchParams(params).toString();
-      response = await this.fetch({
+      const request: RequestOptions = {
         url: url.toString(),
         method: config.method,
         headers: {
@@ -546,7 +546,13 @@ export class ScrapflyClient {
         body: config.body,
         repeatable: false,
         redirect: 'manual',
-      });
+      };
+      response = await this.fetch(request);
+      const upgraded = httpsUpgrade(request.url, config.method, response);
+      if (upgraded) {
+        await response.body?.cancel();
+        response = await this.fetch({ ...request, url: upgraded });
+      }
     } catch (e) {
       log.error('error', e);
       // Attach the scrape config to the thrown error for debuggability.

@@ -40,6 +40,23 @@ export type RequestOptions = {
   redirect?: 'manual';
 };
 
+/**
+ * The address a scrape sent to `asked` is sent to again, or undefined for a redirect to hand back. It is `asked` itself
+ * in https, http then having no port. A 301, 302 or 303 may turn a request into a GET, so it needs a GET or a HEAD,
+ * which fetch sends without a body.
+ */
+export function httpsUpgrade(asked: string, method: string, response: Response): string | undefined {
+  const { status } = response;
+  const keepsRequest = status === 307 || status === 308 ||
+    (status >= 301 && status <= 303 && ['GET', 'HEAD'].includes(method));
+  const location = response.headers.get('location') ?? '';
+  const url = new URL(asked);
+  if (!keepsRequest || url.protocol !== 'http:' || url.port !== '' || !URL.canParse(location)) return undefined;
+
+  url.protocol = 'https:';
+  return new URL(location).href === url.href ? url.href : undefined;
+}
+
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
 
 /** Redact API keys in the fetch error's message and stack. */
