@@ -545,6 +545,7 @@ export class ScrapflyClient {
         },
         body: config.body,
         repeatable: false,
+        redirect: 'manual',
       });
     } catch (e) {
       log.error('error', e);
@@ -595,16 +596,17 @@ export class ScrapflyClient {
     if (config.method === 'HEAD') {
       const responseHeaders: Record<string, string> = {};
       response.headers.forEach((v, k) => { responseHeaders[k] = v; });
+      const { key: _key, ...sent } = config.toApiParams({ key: this.key });
       return this.handleResponse(
         response,
         new ScrapeResult({
-          config: config.toApiParams({ key: this.key }) as any,
+          config: sent as any,
           context: {} as any,
           result: {
             status_code: response.status,
             content: '',
             format: 'text',
-            success: response.status >= 200 && response.status < 300,
+            success: response.status >= 200 && response.status < 400,
             status: 'DONE',
             response_headers: responseHeaders,
             request_headers: {},
@@ -612,6 +614,12 @@ export class ScrapflyClient {
           uuid: '',
         }),
       );
+    }
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new errors.ApiHttpClientError(`The API answered the scrape with a redirect: ${response.status}`, {
+        http_status_code: response.status,
+      });
     }
     const data: Rec<any> = await response.json() as Rec<any>;
     if ('error_id' in data || Object.keys(data).length === 0) {

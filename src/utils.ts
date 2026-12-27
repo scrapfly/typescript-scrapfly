@@ -36,6 +36,8 @@ export type RequestOptions = {
   body?: string | Uint8Array | any;
   /** Whether a second send does no harm. False when the request creates or charges something. Default: true for GET and HEAD. */
   repeatable?: boolean;
+  /** 'manual' returns a redirect as it is. Default: fetch's own, which follows it. */
+  redirect?: 'manual';
 };
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
@@ -140,7 +142,9 @@ export async function fetchRetry(
         headers: reqInit.headers,
         body: reqInit.body as any,
       };
-      const response = await fetch(new Request(url, init));
+      const request = new Request(url, init);
+      // Bun 1.1 follows a redirect whatever the Request says, but reads fetch's own option.
+      const response = await (reqInit.redirect ? fetch(request, { redirect: reqInit.redirect }) : fetch(request));
       // Retry 5xx status codes. A single-attempt caller reads the 5xx body
       // itself: it carries the typed error.
       if (response.status >= 500 && response.status < 600 && retries > 1) {

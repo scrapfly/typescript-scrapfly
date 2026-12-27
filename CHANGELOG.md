@@ -32,6 +32,9 @@
 - `extract` returns the `data_quality` of the API's answer: it was always `undefined`.
 - `Crawl.read` returns `null` for every 404: it returned the text of the error as the content of the page.
 - A request that is aborted or times out throws its own `AbortError` or `TimeoutError`: it threw a `TypeError`.
+- `scrape` returns the redirect of a scraped page instead of following it: a `HEAD` scrape has the page's 3xx in
+  `result.status_code`, a proxified one its 3xx and `Location`.
+- The `config` of a `HEAD` scrape's result holds the parameters of the scrape alone.
 
 ## 3.0.0 (2026-12-09)
 
