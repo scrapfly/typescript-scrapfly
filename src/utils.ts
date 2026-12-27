@@ -180,8 +180,9 @@ export function normalizeHeaders(headers: Rec<string> | Headers): Rec<string> {
   const normalizedHeaders: Rec<string> = {};
 
   if (headers instanceof Headers) {
+    // get() joins the values of a repeated header, where forEach gives each Set-Cookie alone.
     headers.forEach((value, key) => {
-      normalizedHeaders[key.toLowerCase()] = value;
+      normalizedHeaders[key.toLowerCase()] = headers.get(key) ?? value;
     });
   } else {
     Object.keys(headers).forEach((key) => {

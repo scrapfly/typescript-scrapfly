@@ -1,20 +1,13 @@
 // The redirect of a scraped page is the answer of the scrape, never followed; any other call follows a redirect.
 
 import { assertEquals, assertRejects } from 'jsr:@std/assert';
-import { createServer, type RequestListener } from 'node:http';
 import { ScrapflyClient } from '../../src/client.ts';
 import { ApiHttpClientError } from '../../src/errors.ts';
 import { ScrapeConfig } from '../../src/scrapeconfig.ts';
+import { listen } from '../utils.ts';
 
 const URL_UNDER_TEST = 'https://web-scraping.dev/products';
 const KEY = '__API_KEY__';
-
-async function listen(handler: RequestListener) {
-  const server = createServer(handler);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as { port: number };
-  return { port, close: () => new Promise((resolve) => server.close(resolve)) };
-}
 
 /** Runs `call` with a client of an API that answers `status` and the address of a second server, and counts that server's requests. */
 async function requestsToRedirect(

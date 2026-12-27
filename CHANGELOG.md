@@ -35,6 +35,8 @@
 - `scrape` returns the redirect of a scraped page instead of following it: a `HEAD` scrape has the page's 3xx in
   `result.status_code`, a proxified one its 3xx and `Location`.
 - The `config` of a `HEAD` scrape's result holds the parameters of the scrape alone.
+- A `HEAD` scrape has its log in `uuid` and `result.log_url`, all the values of a header the page repeats, joined with
+  `, `, and, with a webhook, the status `QUEUED` until it runs.
 
 ## 3.0.0 (2026-12-09)
 

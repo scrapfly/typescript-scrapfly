@@ -1,4 +1,5 @@
 import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
+import { createServer, type RequestListener } from 'node:http';
 import type { ScrapflyClient } from '../src/client.ts';
 import { fetchRetry, type RequestOptions } from '../src/utils.ts';
 
@@ -56,4 +57,12 @@ export function responseFactory(body: any, init?: ResponseInit): Response {
 /** The client's own fetchRetry, its tries kept and its delay dropped. */
 export function stubRetryDelay(client: ScrapflyClient) {
   return stub(client, 'fetch', (config: RequestOptions, retries?: number) => fetchRetry(config, retries, 0));
+}
+
+/** A local server on a port of its own. */
+export async function listen(handler: RequestListener) {
+  const server = createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return { port, close: () => new Promise((resolve) => server.close(resolve)) };
 }

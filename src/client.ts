@@ -1,6 +1,6 @@
 import { path } from './deps.ts';
 import { mkdir, writeFile, readFileSync } from './polyfill.ts';
-import { errorEnvelope, fetchRetry } from './utils.ts';
+import { errorEnvelope, fetchRetry, normalizeHeaders } from './utils.ts';
 import * as errors from './errors.ts';
 import type { ScrapeAnswer, ScrapeConfig, ScrapeConfigOptions } from './scrapeconfig.ts';
 import type { ScreenshotConfig } from './screenshotconfig.ts';
@@ -594,8 +594,9 @@ export class ScrapflyClient {
     // only. Build a ScrapeResult from the HTTP response headers and the
     // local config, mirroring the Python SDK's HEAD handler.
     if (config.method === 'HEAD') {
-      const responseHeaders: Record<string, string> = {};
-      response.headers.forEach((v, k) => { responseHeaders[k] = v; });
+      const uuid = response.headers.get('x-scrapfly-log') ?? '';
+      // QUEUED: a scrape with a webhook, whose answer names no log: it has not run yet.
+      const queued = Boolean(config.webhook) && response.status === 200 && uuid === '';
       const { key: _key, ...sent } = config.toApiParams({ key: this.key });
       return this.handleResponse(
         response,
@@ -603,15 +604,16 @@ export class ScrapflyClient {
           config: sent as any,
           context: {} as any,
           result: {
-            status_code: response.status,
+            status_code: queued ? 0 : response.status,
             content: '',
             format: 'text',
-            success: response.status >= 200 && response.status < 400,
-            status: 'DONE',
-            response_headers: responseHeaders,
+            success: !queued && response.status >= 200 && response.status < 400,
+            status: queued ? 'QUEUED' : 'DONE',
+            log_url: response.headers.get('x-scrapfly-log-url') ?? '',
+            response_headers: normalizeHeaders(response.headers),
             request_headers: {},
           } as any,
-          uuid: '',
+          uuid,
         }),
       );
     }
