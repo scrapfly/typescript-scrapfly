@@ -87,8 +87,8 @@ const MAX_REDIRECTS = 20;
 const BODY_HEADERS = ['content-encoding', 'content-language', 'content-location', 'content-type'];
 
 /**
- * Send a request once, its key in a header where one can hold it. Its redirects are followed here: Deno 1 and some
- * Workers send the header on to another origin. `onRedirect` is called before each one is followed.
+ * Send a request once, its key in a header where one can hold it. Its redirects are followed here: Deno 1 sends the
+ * header on to another origin. `onRedirect` is called before each one is followed.
  */
 async function send(config: RequestOptions, onRedirect: () => void): Promise<Response> {
   const signed = keyInHeader(config);
