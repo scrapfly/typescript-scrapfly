@@ -210,7 +210,8 @@ $ deno fmt
 $ deno lint
 # build NPM package:
 $ deno task build-npm
-# list what JSR and npm would publish; fails on anything but the library, README, LICENSE and CHANGELOG
+# list what JSR and npm would publish; fails on anything but the library, README, LICENSE and CHANGELOG, and on an npm
+# dependency that deno.json does not import
 $ deno task check-package
 # publish JSR (the files deno.json's publish.include names):
 $ deno publish

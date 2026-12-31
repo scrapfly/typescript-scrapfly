@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { path } from './deps.ts';
-import { mkdir, writeFile, readFileSync } from './polyfill.ts';
 import { dropBody, errorEnvelope, fetchRetry, httpsUpgrade, normalizeHeaders, type RequestOptions } from './utils.ts';
 import * as errors from './errors.ts';
 import type { ScrapeAnswer, ScrapeConfig, ScrapeConfigOptions } from './scrapeconfig.ts';

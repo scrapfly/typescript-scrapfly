@@ -1,5 +1,6 @@
 // Lists what JSR and npm would publish and fails when either holds a file other than the library, its manifest, its
-// README, LICENSE and CHANGELOG (a test, a workflow, a development config), or lacks one of those documents.
+// README, LICENSE and CHANGELOG (a test, a workflow, a development config), or lacks one of those documents. Fails too
+// when the npm package depends on a package that deno.json does not import from npm.
 //
 //   deno task build-npm && deno task check-package
 
@@ -53,6 +54,13 @@ for (const { name, files, manifest, library } of payloads) {
     );
     failed = true;
   }
+}
+const { imports } = JSON.parse(Deno.readTextFileSync('deno.json'));
+const { dependencies } = JSON.parse(Deno.readTextFileSync('npm/package.json'));
+const added = Object.keys(dependencies).filter((name) => !imports[name]?.startsWith('npm:'));
+if (added.length > 0) {
+  console.error(`npm dependencies that deno.json does not import from npm: ${added.join(', ')}`);
+  failed = true;
 }
 if (failed) {
   Deno.exit(1);

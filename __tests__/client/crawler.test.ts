@@ -1539,3 +1539,17 @@ Deno.test('Crawl.extract and Crawl.promptAnswer reject, never throw, before the 
   await assertRejects(() => extract, errors.ScrapflyCrawlerError, 'not been started');
   await assertRejects(() => answer, errors.ScrapflyCrawlerError, 'not been started');
 });
+
+Deno.test('CrawlerArtifact.save writes the bytes, over a file that exists', async () => {
+  const bytes = new Uint8Array([0, 1, 2, 253, 254, 255]);
+  const file = await Deno.makeTempFile();
+  try {
+    await Deno.writeFile(file, new Uint8Array(32));
+
+    await new CrawlerArtifact('warc', bytes).save(file);
+
+    assertEquals(await Deno.readFile(file), bytes);
+  } finally {
+    await Deno.remove(file);
+  }
+});

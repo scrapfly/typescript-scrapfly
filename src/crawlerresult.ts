@@ -1,5 +1,5 @@
+import { writeFile } from 'node:fs/promises';
 import { ScrapflyCrawlerError } from './errors.ts';
-import { writeFile } from './polyfill.ts';
 import type { Rec } from './types.ts';
 
 /**
