@@ -2,6 +2,7 @@ import { fetchRetry, type RequestOptions, urlsafe_b64encode } from '../src/utils
 import { ApiHttpServerError } from '../src/errors.ts';
 import { assertEquals, assertRejects } from "jsr:@std/assert";
 import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
+import { type AddressInfo, createServer } from 'node:net';
 
 Deno.test("urlsafe_b64encode should encode a string to base64", () => {
   assertEquals(urlsafe_b64encode('hello+foo/bar====='), 'aGVsbG8rZm9vL2Jhcj09PT09');
@@ -241,6 +242,48 @@ for (const name of ['AbortError', 'TimeoutError']) {
       }
     });
   }
+}
+
+Deno.test("fetchRetry: the key is redacted in the address Bun puts in an error's path", async () => {
+  const path = 'http://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
+  const refused = Object.assign(new Error('Unable to connect'), { path, code: 'ConnectionRefused' });
+  const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(refused));
+
+  try {
+    const error = await assertRejects(() => fetchRetry({ url: path }, 1), Error, 'Unable to connect');
+
+    assertEquals((error as Error & { path: string }).path, 'http://httpbin.dev/anything?key=REDACTED&url=x');
+  } finally {
+    fetchStub.restore();
+  }
+});
+
+/** Every text `value` holds in its own properties, enumerable or not, and in those of the objects under it. */
+function texts(value: unknown, seen = new Set<unknown>()): string[] {
+  if (typeof value === 'string') return [value];
+  if (value === null || typeof value !== 'object' || seen.has(value)) return [];
+  seen.add(value);
+  return Reflect.ownKeys(value).flatMap((name) => texts(Reflect.get(value, name), seen));
+}
+
+for (const [what, accepts] of [['refused', false], ['closed with no answer', true]] as [string, boolean][]) {
+  Deno.test(`fetchRetry: no property of the error of a connection ${what} holds the key`, async () => {
+    // No header can carry this key: it stays in the address.
+    const key = 'scp-live-0123456789abcdef\u00e9';
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    if (!accepts) await new Promise((resolve) => server.close(resolve));
+
+    try {
+      const url = `http://127.0.0.1:${port}/get?key=${encodeURIComponent(key)}&url=x`;
+      const error = await assertRejects(() => fetchRetry({ url }, 1), Error);
+
+      assertEquals(texts(error).filter((text) => text.includes('0123456789abcdef')), []);
+    } finally {
+      if (accepts) server.close();
+    }
+  });
 }
 
 Deno.test('fetchRetry: a transport error does not print the key', async () => {

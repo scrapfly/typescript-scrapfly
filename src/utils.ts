@@ -132,9 +132,11 @@ async function send(config: RequestOptions, onRedirect: () => void): Promise<Res
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
 
-/** Redact API keys in the fetch error's message and stack. */
+/** Redact API keys in the fetch error's message, stack and path, where Bun puts the address of the request. */
 function maskKey(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
+  const { path } = error as { path?: unknown };
+  if (typeof path === 'string') Object.assign(error, { path: path.replace(KEY_IN_URL, 'REDACTED') });
   const message = error.message.replace(KEY_IN_URL, 'REDACTED');
   const stack = error.stack?.replace(KEY_IN_URL, 'REDACTED');
   if (message === error.message && stack === error.stack) return error;
