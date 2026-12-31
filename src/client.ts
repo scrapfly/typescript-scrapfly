@@ -233,7 +233,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
 
@@ -301,7 +301,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     const data: Rec<any> = await response.json() as Rec<any>;
@@ -556,7 +556,7 @@ export class ScrapflyClient {
         response = await this.fetch({ ...request, url: upgraded });
       }
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       // Attach the scrape config to the thrown error for debuggability.
       // The error is typed as `unknown` since TypeScript 4.4 strict catch
       // clause variables, so we narrow to a mutable object before tagging.
@@ -967,7 +967,7 @@ export class ScrapflyClient {
         repeatable: false,
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     const result = await this.handleScreenshotResponse(response);
@@ -1034,7 +1034,7 @@ export class ScrapflyClient {
         body: config.body,
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     const result = await this.handleExtractionResponse(response);
@@ -1123,7 +1123,7 @@ export class ScrapflyClient {
       }
       response = await this.fetch({ url: url.toString(), method: 'POST', headers, body }, 1);
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1163,7 +1163,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1217,7 +1217,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
 
@@ -1296,7 +1296,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
 
@@ -1368,7 +1368,7 @@ export class ScrapflyClient {
         repeatable: true,
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
 
@@ -1414,7 +1414,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
 
@@ -1482,7 +1482,7 @@ export class ScrapflyClient {
         repeatable: true,
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1534,7 +1534,7 @@ export class ScrapflyClient {
         1,
       );
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1595,7 +1595,7 @@ export class ScrapflyClient {
         body: JSON.stringify(payload),
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1631,7 +1631,7 @@ export class ScrapflyClient {
         },
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);
@@ -1701,7 +1701,7 @@ export class ScrapflyClient {
         body: JSON.stringify(payload),
       });
     } catch (e) {
-      log.error('error', e);
+      log.debug('error', e);
       throw e;
     }
     await this.throwIfCrawlerFailure(response);

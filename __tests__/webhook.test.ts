@@ -1,5 +1,6 @@
 import { describe, it } from 'https://deno.land/std@0.224.0/testing/bdd.ts';
 import * as assert from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
 import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -23,7 +24,7 @@ const wire = (data: unknown) => Buffer.from(JSON.stringify(data), 'utf8');
  */
 const EMITTED_RESOURCE_TYPES = ['scrape', 'ping', 'crawl', 'extraction', 'screenshot', 'alert'];
 
-/** express is an optional peer dependency and is not resolvable under `deno test`. */
+/** The user installs express. The npm build's tests install it too, `deno test` cannot resolve it. */
 const hasExpress = await (async () => {
   try {
     await import('express');
@@ -171,6 +172,31 @@ describe('createServer routing', { ignore: !hasExpress }, () => {
     await response.text();
 
     assert.assertEquals(response.status, 413);
+  });
+
+  it('prints no secret, signature nor body when it refuses a request', async () => {
+    const lines: string[] = [];
+    const printed = stub(console, 'error', (...args: unknown[]) => {
+      lines.push(args.map((arg) => (arg instanceof Error ? `${arg.stack} ${JSON.stringify(arg)}` : String(arg))).join(' '));
+    });
+    const broken = Buffer.from('body-of-the-page is not JSON', 'utf8');
+    const wrong = sign(broken).replace(/^.{8}/, 'FFFFFFFF');
+
+    try {
+      assert.assertEquals(await post(broken), [400, false]);
+      assert.assertEquals(await post(broken, { signature: wrong }), [401, false]);
+      assert.assertEquals(await post(broken, { resourceType: 'alert' }), [401, false]);
+      assert.assertEquals(await post(broken, { resourceType: 'bogus' }), [400, false]);
+      assert.assertEquals(await post(broken, { contentEncoding: 'gzip' }), [400, false]);
+      assert.assertEquals(await post(Buffer.concat([broken, Buffer.alloc(2048)])), [413, false]);
+    } finally {
+      printed.restore();
+    }
+
+    assert.assertEquals(lines.length, 6, lines.join('\n'));
+    for (const secret of [SECRET, sign(broken), wrong, 'body-of', 'the-page', 'not JSON']) {
+      assert.assertEquals(lines.filter((line) => line.includes(secret)), [], secret);
+    }
   });
 
   it('accepts the lowercase signature header', async () => {

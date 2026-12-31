@@ -273,8 +273,9 @@ export async function createServer(
         const { decode } = await import('@msgpack/msgpack');
         data = decode(body);
       }
-    } catch (e) {
-      log.error('Webhook body parse error:', e);
+    } catch {
+      // The line names the type of the body, not its content.
+      log.error(`Webhook body parse error: not a valid ${contentType} body`);
       return res.status(400).send('');
     }
 

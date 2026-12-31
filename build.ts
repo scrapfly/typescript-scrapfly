@@ -67,6 +67,7 @@ await build({
     scripts: runtime === 'bun' ? { test: 'bun test_runner.js' } : undefined,
     devDependencies: {
       '@types/express': '^4.17.21',
+      express: '^4.21.2',
     },
   },
   postBuild: async () => {
