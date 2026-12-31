@@ -38,6 +38,8 @@ export type RequestOptions = {
   repeatable?: boolean;
   /** 'manual' returns a redirect as it is. Default: it is followed, by `send` when the key is in a header, else by fetch. */
   redirect?: 'manual';
+  /** A proxified scrape: a 5xx that is the page's own, by its reject code, is returned, not thrown. */
+  proxified?: boolean;
 };
 
 /**
@@ -203,6 +205,9 @@ function serverError(status: number, text: string): ApiHttpServerError {
   });
 }
 
+/** The reject code of a proxified scrape whose page answered an error status. The API's own errors have another one. */
+const PAGE_ERROR = 'ERR::SCRAPE::BAD_UPSTREAM_RESPONSE';
+
 /**
  * Send a request, up to `retries` times. A repeatable one is sent again after a 5xx answer or a network error, any
  * other only when the connection never opened.
@@ -221,7 +226,8 @@ export async function fetchRetry(
       const response = await send(config, () => answered = true);
       // Retry 5xx status codes. A single-attempt caller reads the 5xx body
       // itself: it carries the typed error.
-      if (response.status >= 500 && response.status < 600 && retries > 1) {
+      const ofPage = config.proxified === true && response.headers.get('x-scrapfly-reject-code') === PAGE_ERROR;
+      if (response.status >= 500 && response.status < 600 && retries > 1 && !ofPage) {
         const _text = await response.text(); // consume response to prevent leak
         lastError = serverError(response.status, _text);
         if (!repeatable) break;

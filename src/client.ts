@@ -547,6 +547,7 @@ export class ScrapflyClient {
         body: config.body,
         repeatable: false,
         redirect: 'manual',
+        proxified: config.proxified_response === true,
       };
       response = await this.fetch(request);
       const upgraded = httpsUpgrade(request.url, config.method, response);
@@ -568,13 +569,12 @@ export class ScrapflyClient {
     // status, headers, body) instead of the JSON envelope. Return the raw
     // fetch Response so callers can drive it like any HTTP response.
     //
-    // DO NOT throw on non-2xx: the response status is the UPSTREAM target's
-    // status, not a Scrapfly system error. A 503 from the target is a
-    // legitimate proxified response, not an API failure.
+    // The response status is the UPSTREAM target's, or the API's own when the
+    // scrape failed for another reason. An answer with a reject code is thrown
+    // below with its Response; fetchRetry has thrown the API's own 5xx.
     //
     // Callers inspect:
     //   response.status — the upstream status
-    //   response.headers.get("x-scrapfly-reject-code") — Scrapfly error (if any)
     //   response.headers.get("x-scrapfly-api-cost") — credits charged
     if (config.proxified_response === true) {
       // Error restoration: if X-Scrapfly-Reject-Code is present, the

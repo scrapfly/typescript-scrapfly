@@ -58,7 +58,8 @@ console.log(apiResponse.selector('h3').text());
 `Response` instead, and its TypeScript type says so: a config built from options that name neither (a
 `boolean` variable, `any`, or a value typed as plain `ScrapeConfig`) answers `ScrapeResult | Response`,
 which an `instanceof` check narrows. Type a variable that holds both proxified and plain configs as plain
-`ScrapeConfig`.
+`ScrapeConfig`. A target that answers a 4xx or 5xx throws `errors.ApiHttpClientError`, with the reject code in `code`,
+the target's status in `httpStatusCode` and its `Response` in `response`.
 
 For more see [/examples](/examples/) directory.  
 For more on Scrapfly API see our [getting started documentation](https://scrapfly.io/docs/scrape-api/getting-started)
@@ -159,7 +160,8 @@ up to 3 times in all, but for the calls sent once, below.
 - `scrape()`, `scrapeBatch()`, `screenshot()`, `extract()`, `classify()`, `crawlSearch()`,
   `cloudBrowserVaultServiceTest()` and every other call that creates, changes or deletes something are not: the API may
   have done the work, and a second send could do it and charge it again. A 5xx answer throws `ApiHttpServerError`, with
-  the API's answer in `args.api_response`. Send the call again yourself where a second one does no harm.
+  the API's answer in `args.api_response`. Send the call again yourself where a second one does no harm. A proxified
+  scrape whose target answers the 5xx throws `ApiHttpClientError` instead, as for a target's 4xx.
 - `crawl()`, `crawlRefreshNow()`, `crawlPrompt()`, `crawlPromptAnswer()`, `crawlExtract()`, `cloudBrowserUnblock()`,
   `cloudBrowserSessionStop()`, `cloudBrowserRunStop()` and `cloudBrowserExtensionDelete()` are sent once, even when the
   connection never opened. A 5xx answer of the last four throws an `Error` with the status and the body.

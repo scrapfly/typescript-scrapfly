@@ -42,7 +42,7 @@ export class UpstreamHttpClientError extends UpstreamHttpError {}
 /** Raised when the upstream target returned a 5xx server error. */
 export class UpstreamHttpServerError extends UpstreamHttpClientError {}
 
-/** Raised when the Scrapfly API itself returned a 4xx client error. */
+/** Raised when the Scrapfly API itself returned a 4xx client error, or a proxified scrape's target a 4xx or 5xx. */
 export class ApiHttpClientError extends HttpError {}
 /** Raised when the API key provided to the client is missing, invalid, or revoked. */
 export class BadApiKeyError extends ApiHttpClientError {}
