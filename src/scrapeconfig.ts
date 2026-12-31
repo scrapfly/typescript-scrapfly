@@ -281,6 +281,10 @@ export class ScrapeConfig<O extends ScrapeConfigOptions = ScrapeConfigOptions> {
     this.cache_ttl = options.cache_ttl ?? this.cache_ttl;
     this.proxy_pool = options.proxy_pool ?? this.proxy_pool;
     this.session = options.session ?? this.session;
+    // Warn when the caller asks for a sticky proxy without a session.
+    if (options.session_sticky_proxy && !this.session) {
+      log.warn('Params "session_sticky_proxy" is ignored. Works only if session is enabled');
+    }
     this.tags = options.tags ? new Set(options.tags) : this.tags;
     this.format = options.format ?? this.format;
     this.format_options = options.format_options ?? this.format_options;
@@ -536,10 +540,6 @@ export class ScrapeConfig<O extends ScrapeConfigOptions = ScrapeConfigOptions> {
     if (this.session) {
       params.session = this.session;
       params.session_sticky_proxy = this.session_sticky_proxy;
-    } else {
-      if (this.session_sticky_proxy) {
-        log.warn('Params "session_sticky_proxy" is ignored. Works only if session is enabled');
-      }
     }
     if (this.debug === true) {
       params.debug = true;

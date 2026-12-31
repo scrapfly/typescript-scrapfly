@@ -1,7 +1,9 @@
-import { ScrapeConfig, ScreenshotFlags, Format, FormatOption } from '../../src/scrapeconfig.ts';
+import { ScrapeConfig, type ScrapeConfigOptions, ScreenshotFlags, Format, FormatOption } from '../../src/scrapeconfig.ts';
+import { log } from '../../src/logger.ts';
 import { HttpMethod } from '../../src/types.ts';
 import { ScrapeConfigError } from '../../src/errors.ts';
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { stub } from 'https://deno.land/std@0.224.0/testing/mock.ts';
 
 const input_content_type = 'text/html';
 
@@ -550,6 +552,28 @@ Deno.test('url param generation: session_sticky_proxy ignored with no session', 
         url: 'http://httpbin.dev/get',
     });
 });
+
+for (
+    const [name, options, warnings] of [
+        ['not given', {}, 0],
+        ['false', { session_sticky_proxy: false }, 0],
+        ['true', { session_sticky_proxy: true }, 1],
+        ['true with a session', { session_sticky_proxy: true, session: 'foo123' }, 0],
+    ] as [string, Partial<ScrapeConfigOptions>, number][]
+) {
+    Deno.test(`session_sticky_proxy ${name}: ${warnings} warnings`, () => {
+        const warn = stub(log, 'warn');
+
+        try {
+            const config = new ScrapeConfig({ url: 'http://httpbin.dev/get', ...options });
+            config.toApiParams({ key: '1234' });
+
+            assertEquals(warn.calls.length, warnings);
+        } finally {
+            warn.restore();
+        }
+    });
+}
 
 Deno.test('url param generation: session_sticky_proxy defaults to true', () => {
     const config = new ScrapeConfig({
