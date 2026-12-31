@@ -1,20 +1,35 @@
 # Changelog
 
-## 4.0.0 (2026-12-27)
+## 4.0.0 (unreleased)
 
 ### Breaking changes
 
-- **`crawlCancel`, `crawlStatus`, `crawlRefreshSettings` and the calls that read a crawl throw the error of every 4xx
-  answer**: `TooManyRequests`, `BadApiKeyError`, `ScrapflyCrawlerError` or `ApiHttpClientError`, each an `HttpError`.
-  For a 404 `Crawl not found`, `crawlCancel` returned `true` and `crawlStatus` an empty status.
+- **`crawlCancel`, `crawlStatus`, `crawlSearch`, `crawlRefreshSettings` and the calls that read a crawl throw the error
+  of every 4xx answer**: `TooManyRequests`, `BadApiKeyError`, `ScrapflyCrawlerError` or `ApiHttpClientError`, each an
+  `HttpError`. For a 404 `Crawl not found`, `crawlCancel` returned `true` and `crawlStatus` an empty status.
   To do: catch `HttpError` around the calls where a refusal is expected.
+- **A crawl error whose code the API gives in `error` is a `ScrapflyCrawlerError`, with that code in `args.code`.** It
+  was an `ApiHttpClientError`, or an `ApiHttpServerError` for a 5xx, with an empty code.
+  To do: where you caught one of them around a Crawler API call, catch `ScrapflyCrawlerError`, or `HttpError` for all.
 - **A call that creates, changes or charges something is sent again only when the connection never opened.** The calls
   are `scrape`, `scrapeBatch`, `screenshot`, `extract`, `classify`, `crawlSearch`, `crawlRefreshSettings`,
   `executeSchedule`, `cloudBrowserVaultServiceTest` and those that create, change or delete a vault, its items and
   services or a schedule, or upload an extension. They were sent up to 3 times after a 5xx answer or a dropped
   connection too, so one call could create or charge something twice.
-  To do: a passing 5xx that the SDK hid now throws `ApiHttpServerError`, and a dropped connection its network error.
-  Catch them and send the call again where a second one does no harm.
+  To do: a passing 5xx of the API that the SDK hid now throws `ApiHttpServerError`, and a dropped connection its network
+  error. Catch them and send the call again where a second one does no harm.
+- **`scrape` returns the redirect of a scraped page instead of following it.** A `HEAD` scrape has the page's 3xx in
+  `result.status_code`, with `success` true, and a proxified one is the page's 3xx `Response` with its `Location`.
+  To do: read the `Location` and scrape it where you need the page it names.
+- **`scrape` follows one redirect of the API's host alone**: that of an `http://` host to the same address in
+  `https://`, a 301, 302 or 303 only for a `GET` or `HEAD`. Any other throws `ApiHttpClientError`, or is the answer of a
+  `HEAD` or proxified scrape.
+  To do: give `host` the final URL.
+- **A proxified `scrape` of a page that answers a 5xx throws `ApiHttpClientError`, as for a page's 4xx**, with the
+  reject code in `code`, the page's status in `httpStatusCode` and its `Response` in `response`. It threw an
+  `ApiHttpServerError` with none of them. A 5xx of the API itself still throws `ApiHttpServerError`.
+  To do: where you caught `ApiHttpServerError` around a proxified scrape for a page's 5xx, catch `ApiHttpClientError`,
+  or `HttpError` for both.
 - **`extract` throws `ExtractionApiError` for a 201 that names no job.** It returned a result with no data.
   To do: catch `ExtractionApiError`, or `HttpError`, around an extraction with a webhook.
 
@@ -25,24 +40,34 @@
 
 ### Changed
 
+- The API key is sent in the header `Authorization: Bearer`, no longer in the URL of a request. It stays in the URL of
+  the Cloud Browser's WebSocket (`cloudBrowser`), in every request to a host that starts with `http://` with no port, in
+  every request with a key no header can carry, and in the requests a `fetch` you gave the client gets. A redirect to
+  another host or port does not carry the header: give `host` and `cloudBrowserHost` the final URL.
 - `ApiHttpServerError` holds the API's own message, and its code and answer in `args`: it named the status alone.
-- The API key is sent in the header `Authorization: Bearer`, no longer in the URL of a request. It stays in the URL of the
-  Cloud Browser's WebSocket (`cloudBrowser`), in every request to a host that starts with `http://` with no port, in every
-  request with a key no header can carry, and in the requests a `fetch` you gave the client gets. A redirect to another
-  host or port no longer carries the header: give `host` and `cloudBrowserHost` the final URL.
+- The docs of a scrape's result say that `config.proxy_pool` and `context.proxy.pool` may be absent, and to read the
+  pool in `config.proxy_pool`.
+- The license names Joam Intelligence, LLC as the copyright holder. Its terms are the same.
 
 ### Fixed
 
+- The npm package starts in Cloudflare Workers with the `nodejs_compat` flag: loading it threw `__dirname is not
+  defined`. It no longer depends on `@deno/shim-deno`.
+- The warning that `session_sticky_proxy` is ignored without a `session` is logged only when you set the option to
+  `true`, once per `ScrapeConfig`: every request with no session logged it.
+- `cloudBrowserExtensionUpload` sends the name of the file alone for a Windows path: it sent the whole path. A double
+  quote in the name no longer breaks the upload.
+- The address in a network error has its key masked under Bun too.
+- `log.setLevel` prints the lines of the level you set and of the levels above it. `WARN` and the default, `INFO`, hid
+  the errors, and `ERROR` printed the infos and the warnings. You will now see, at every level, the errors of the
+  webhook server: a request it refuses, a body it cannot read, an exception of your callback. With `ERROR` you will no
+  longer see infos nor warnings. The error a call throws is printed at `DEBUG` alone.
 - `extract` returns the `data_quality` of the API's answer: it was always `undefined`.
 - `Crawl.read` returns `null` for every 404: it returned the text of the error as the content of the page.
 - A request that is aborted or times out throws its own `AbortError` or `TimeoutError`: it threw a `TypeError`.
-- `scrape` returns the redirect of a scraped page instead of following it: a `HEAD` scrape has the page's 3xx in
-  `result.status_code`, a proxified one its 3xx and `Location`. The redirect of an `http://` host to the same address in
-  `https://` is followed, a 301, 302 or 303 only for a `GET` or `HEAD`. Any other redirect is returned: give `host` the
-  final URL.
 - The `config` of a `HEAD` scrape's result holds the parameters of the scrape alone.
-- A `HEAD` scrape has its log in `uuid` and `result.log_url`, all the values of a header the page repeats, joined with
-  `, `, and, with a webhook, the status `QUEUED` until it runs.
+- A `HEAD` scrape has its log in `uuid` and `result.log_url`, and all the values of a header the page repeats, joined
+  with `, `. With a webhook, its status is `QUEUED`, `success` is false and the status code is 0 until it runs.
 
 ## 3.0.0 (2026-12-09)
 
