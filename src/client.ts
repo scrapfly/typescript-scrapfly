@@ -2095,19 +2095,8 @@ export class ScrapflyClient {
    */
   async cloudBrowserExtensionUpload(filePath: string): Promise<{ extension: Record<string, any>; is_update: boolean }> {
     const fileBytes = readFileSync(filePath);
-    const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || 'extension.zip';
-    const boundary = '----ScrapflyBoundary' + Date.now();
-
-    const encoder = new TextEncoder();
-    const header = encoder.encode(
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: application/octet-stream\r\n\r\n`
-    );
-    const footer = encoder.encode(`\r\n--${boundary}--\r\n`);
-
-    const body = new Uint8Array(header.length + fileBytes.length + footer.length);
-    body.set(header, 0);
-    body.set(fileBytes, header.length);
-    body.set(footer, header.length + fileBytes.length);
+    const form = new FormData();
+    form.append('file', new Blob([fileBytes]), path.basename(filePath.replaceAll('\\', '/')));
 
     const url = new URL(this.cloudBrowserApiHost + '/extension');
     url.searchParams.set('key', this.key);
@@ -2115,11 +2104,9 @@ export class ScrapflyClient {
     const response = await this.fetch({
       url: url.toString(),
       method: 'POST',
-      headers: {
-        'content-type': `multipart/form-data; boundary=${boundary}`,
-        'user-agent': this.ua,
-      },
-      body: body,
+      // No content-type: fetch sets the multipart boundary itself for a FormData body.
+      headers: { 'user-agent': this.ua },
+      body: form,
     });
 
     if (!response.ok) {

@@ -368,3 +368,40 @@ for (const row of SENT_ONCE) {
     }
   });
 }
+
+for (
+  const [file, name] of [
+    ['./unpacked/ext.zip', 'ext.zip'],
+    ['ext.zip', 'ext.zip'],
+    ['C:\\Users\\me\\ext.zip', 'ext.zip'],
+    ['my "ext".zip', 'my "ext".zip'],
+  ]
+) {
+  Deno.test(`cloudBrowserExtensionUpload ${file}: sends its bytes as ${name}`, async () => {
+    const bytes = new Uint8Array([80, 75, 3, 4, 0, 253, 254, 255]);
+    const cwd = Deno.cwd();
+    const directory = await Deno.makeTempDir();
+    const client = new ScrapflyClient({ key: KEY });
+    const requests: RequestOptions[] = [];
+    const fetchStub = stub(client, 'fetch', (config: RequestOptions): Promise<Response> => {
+      requests.push(config);
+      return Promise.resolve(responseFactory({ extension: { id: 'ext-1' }, is_update: false }, { status: 200 }));
+    });
+    try {
+      Deno.chdir(directory);
+      await Deno.mkdir('unpacked');
+      await Deno.writeFile(file, bytes);
+
+      await client.cloudBrowserExtensionUpload(file);
+
+      const sent = (requests[0].body as FormData).get('file') as File;
+      assertEquals(new Uint8Array(await sent.arrayBuffer()), bytes);
+      assertEquals(sent.name, name);
+      assertEquals(Object.keys(requests[0].headers ?? {}), ['user-agent']);
+    } finally {
+      fetchStub.restore();
+      Deno.chdir(cwd);
+      await Deno.remove(directory, { recursive: true });
+    }
+  });
+}
