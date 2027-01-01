@@ -1,6 +1,6 @@
 import { fetchRetry, type RequestOptions, urlsafe_b64encode } from '../src/utils.ts';
 import { ApiHttpServerError } from '../src/errors.ts';
-import { assertEquals, assertRejects } from "jsr:@std/assert";
+import { assertEquals, assertRejects, assertStrictEquals } from "jsr:@std/assert";
 import { stub } from "https://deno.land/std@0.224.0/testing/mock.ts";
 import { type AddressInfo, createServer } from 'node:net';
 
@@ -253,6 +253,39 @@ Deno.test("fetchRetry: the key is redacted in the address Bun puts in an error's
     const error = await assertRejects(() => fetchRetry({ url: path }, 1), Error, 'Unable to connect');
 
     assertEquals((error as Error & { path: string }).path, 'http://httpbin.dev/anything?key=REDACTED&url=x');
+  } finally {
+    fetchStub.restore();
+  }
+});
+
+Deno.test('fetchRetry: the key is redacted in the errors under an error', async () => {
+  const url = 'http://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
+  const grouped = new Error(`connect failed (${url})`);
+  const cause = Object.assign(new Error(`error sending request for url (${url})`), { errors: [grouped] });
+  const failure = Object.assign(new TypeError('fetch failed'), { cause });
+  // A cause can lead back to the error it is under.
+  Object.assign(grouped, { cause: failure });
+  const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(failure));
+
+  try {
+    const error = await assertRejects(() => fetchRetry({ url }, 1), TypeError, 'fetch failed');
+
+    assertEquals(cause.message, 'error sending request for url (http://httpbin.dev/anything?key=REDACTED&url=x)');
+    assertEquals(texts(error).filter((text) => text.includes('0123456789abcdef')), []);
+  } finally {
+    fetchStub.restore();
+  }
+});
+
+Deno.test('fetchRetry: an error that cannot be written is thrown as it is', async () => {
+  const url = 'http://httpbin.dev/anything?key=scp-live-0123456789abcdef&url=x';
+  const failure = Object.freeze(Object.assign(new TypeError(`fetch failed (${url})`), { path: url, cause: new Error(url) }));
+  const fetchStub = stub(globalThis, 'fetch', () => Promise.reject(failure));
+
+  try {
+    const error = await assertRejects(() => fetchRetry({ url }, 1));
+
+    assertStrictEquals(error, failure);
   } finally {
     fetchStub.restore();
   }

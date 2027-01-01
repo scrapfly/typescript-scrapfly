@@ -132,11 +132,18 @@ async function send(config: RequestOptions, onRedirect: () => void): Promise<Res
 
 const KEY_IN_URL = /(?<=[?&]key=)[^&\s)'"]+/g;
 
-/** Redact API keys in the fetch error's message, stack and path, where Bun puts the address of the request. */
-function maskKey(error: unknown): unknown {
-  if (!(error instanceof Error)) return error;
-  const { path } = error as { path?: unknown };
-  if (typeof path === 'string') Object.assign(error, { path: path.replace(KEY_IN_URL, 'REDACTED') });
+/**
+ * Redact API keys in every text of a fetch error that can hold the address of the request: its message and stack, its
+ * path (Bun), its cause (Deno, Node) and the errors it groups. `seen` holds the errors already read: a cause can lead
+ * back to one of them. A property that cannot be written is left as it is.
+ */
+function maskKey(error: unknown, seen = new Set<unknown>()): unknown {
+  if (!(error instanceof Error) || seen.has(error)) return error;
+  seen.add(error);
+  const { path, cause, errors } = error as { path?: unknown; cause?: unknown; errors?: unknown };
+  if (typeof path === 'string') Reflect.set(error, 'path', path.replace(KEY_IN_URL, 'REDACTED'));
+  if (cause !== undefined) Reflect.set(error, 'cause', maskKey(cause, seen));
+  if (Array.isArray(errors)) Reflect.set(error, 'errors', errors.map((grouped) => maskKey(grouped, seen)));
   const message = error.message.replace(KEY_IN_URL, 'REDACTED');
   const stack = error.stack?.replace(KEY_IN_URL, 'REDACTED');
   if (message === error.message && stack === error.stack) return error;
@@ -148,8 +155,8 @@ function maskKey(error: unknown): unknown {
     }
     return masked;
   }
-  error.message = message;
-  if (stack !== undefined) error.stack = stack;
+  Reflect.set(error, 'message', message);
+  if (stack !== undefined) Reflect.set(error, 'stack', stack);
   return error;
 }
 

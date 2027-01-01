@@ -57,7 +57,8 @@
   `true`, once per `ScrapeConfig`: every request with no session logged it.
 - `cloudBrowserExtensionUpload` sends the name of the file alone for a Windows path: it sent the whole path. A double
   quote in the name no longer breaks the upload.
-- The address in a network error has its key masked under Bun too.
+- The address in a network error has its key masked under Bun and newer versions of Deno too, in the error and in the
+  errors under it.
 - `log.setLevel` prints the lines of the level you set and of the levels above it. `WARN` and the default, `INFO`, hid
   the errors, and `ERROR` printed the infos and the warnings. You will now see, at every level, the errors of the
   webhook server: a request it refuses, a body it cannot read, an exception of your callback. With `ERROR` you will no
